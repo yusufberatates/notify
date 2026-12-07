@@ -1,0 +1,10 @@
+# Personal study data and runtime files: created by the app, not shared
+stats.csv
+stats.csv.bak
+stats.unreadable-*.csv
+timeline.csv
+timeline.open
+state.txt
+note.txt
+HealthReminders.log
+HealthReminders.old.log

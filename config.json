@@ -1,0 +1,60 @@
+{
+  "mode": "study",
+  "preset": "deep",
+
+  "notifyStyle": "popup",
+  "popupSeconds": 25,
+
+  "theme": "auto",
+  "focusGoalMinutes": 300,
+  "weeklyGoalMinutes": 1500,
+  "miniTimerShow": true,
+  "miniTimerX": 1743,
+  "miniTimerY": 959,
+  "miniTimerHideInFullscreen": true,
+
+  "subjects": ["PHYS331", "PHYS335", "PHYS300", "PHYS210"],
+  "subject": "PHYS335",
+  "exams": [],
+
+  "dayStartsAt": "04:00",
+  "awayBreakMinutes": 5,
+  "idleCountsAsAwayMinutes": 0,
+  "idleCheckInMinutes": 30,
+  "idleAwayAfterHours": 3,
+  "activeHours": { "enabled": false, "start": "08:00", "end": "23:30" },
+
+  "water": { "goalGlasses": 12, "glassMl": 250, "stopAtWindDown": true },
+
+  "bedtime": {
+    "windDownEnabled": true,
+    "windDownTime": "21:30",
+    "repeatMinutes": 30,
+    "title": "Wind down - time to stop studying",
+    "message": "Finish the current step, write one line about where to continue tomorrow, and put the laptop away. Sleep is when today's studying gets locked into memory."
+  },
+
+  "study": {
+    "snoozeMinutes": 5,
+    "maxSnoozes": 2,
+    "nudgeTitle": "Stand up for 1-2 minutes",
+    "nudgeMessage": "Stand, stretch, look out a window for 20 seconds and blink. Keep thinking about the problem while you stand if you like. Reset your posture when you sit back down.",
+    "breakMessage": "Walk around for 5+ minutes, drink a glass of water, look far away (out of a window), roll your neck and shoulders, stretch your wrists. Give your eyes a rest: no phone.",
+    "longBreakMessage": "Get away from screens: go outside if you can (daylight also helps you sleep tonight), eat something, refill your water.",
+    "focusMessage": "Water on the desk, phone away, posture set. Write down the one problem or goal for this block.",
+    "presets": {
+      "deep":      { "label": "Deep - 50 min focus / 10 min break",       "focusMinutes": 50, "breakMinutes": 10, "longBreakEvery": 3, "longBreakMinutes": 25, "nudgeAtMinutes": [25] },
+      "pomodoro":  { "label": "Pomodoro - 25 min focus / 5 min break",    "focusMinutes": 25, "breakMinutes": 5,  "longBreakEvery": 4, "longBreakMinutes": 20, "nudgeAtMinutes": [] },
+      "extradeep": { "label": "Extra-deep - 90 min focus / 20 min break", "focusMinutes": 90, "breakMinutes": 20, "longBreakEvery": 2, "longBreakMinutes": 30, "nudgeAtMinutes": [30, 60] }
+    }
+  },
+
+  "intervals": [
+    { "id": "eyes",      "enabled": true, "everyMinutes": 20,  "resetOnIdle": true,  "title": "Look far away (20-20-20)", "message": "Look at something at least 6 m away for 20 seconds. Blink slowly." },
+    { "id": "move",      "enabled": true, "everyMinutes": 30,  "resetOnIdle": true,  "title": "Get up and walk",          "message": "Stand up and walk for 3-5 minutes." },
+    { "id": "posture",   "enabled": true, "everyMinutes": 45,  "resetOnIdle": true,  "title": "Posture check",            "message": "Feet flat, back supported, shoulders relaxed, screen at eye level." },
+    { "id": "water",     "enabled": true, "everyMinutes": 60,  "resetOnIdle": false, "title": "Drink water",              "message": "Drink a glass of water (about 250 ml)." },
+    { "id": "stretch",   "enabled": true, "everyMinutes": 60,  "resetOnIdle": true,  "title": "Stretch",                  "message": "Neck, shoulders, wrists, chest. 1-2 minutes." },
+    { "id": "longbreak", "enabled": true, "everyMinutes": 120, "resetOnIdle": true,  "title": "Long break",               "message": "10-15 minutes completely away from screens." }
+  ]
+}
