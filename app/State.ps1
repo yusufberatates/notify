@@ -35,6 +35,8 @@ function Get-StateText {
         "bedSilenced=$(& $b $script:bedSilenced)"
         "bedNext=$(Format-StateTime $script:bedNext)"
         "waterNext=$(Format-StateTime $script:waterNext)"
+        "blockMode=$($script:blockMode)"
+        "practiceMin=$([int]$script:practiceMin)"
     ) -join "`r`n")
 }
 
@@ -100,6 +102,11 @@ function Restore-AppState {
     $script:blockCounted = ($h['blockCounted'] -eq '1')
     $script:blockLostMin = ConvertTo-Number $h['blockLost']
     $script:snoozesUsed = [int](ConvertTo-Number $h['snoozes'])
+    # Plus: a flow block or an exam practice goes on as one
+    $script:blockMode = ''
+    $script:practiceMin = [int](ConvertTo-Number $h['practiceMin'])
+    if ($script:plus -and $phase -eq 'focus' -and @('flow', 'practice') -contains $h['blockMode']) { $script:blockMode = $h['blockMode'] }
+    if ($script:blockMode -eq 'practice' -and $script:practiceMin -le 0) { $script:blockMode = '' }
     $script:nudgesDone = @{}
     foreach ($k in ([string]$h['nudges']).Split(',')) { if ($k) { $script:nudgesDone[$k] = $true } }
     if (-not $script:waterNext) { Reset-WaterReminder $now }

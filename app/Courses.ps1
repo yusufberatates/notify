@@ -145,10 +145,17 @@ function Test-BlockJustStarted {
 function Switch-BlockCourse([string]$name) {
     $script:segSubject = $name
     Save-OpenSegment -Force
-    if (Use-CoursePreset) {
+    if ($script:blockMode -ne 'practice' -and (Use-CoursePreset)) {
         $script:cycle = 1
-        $script:phaseEnd = $script:phaseStart.AddMinutes([double]$script:preset.focusMinutes)
+        $script:blockMode = if ($script:plus -and [bool](Get-Opt $script:preset 'flow' $false)) { 'flow' } else { '' }
+        $script:phaseEnd = $script:phaseStart.AddMinutes((Get-FocusLength))
         $script:nudgesDone = @{}
+    }
+    $r = Get-BlockRecord (Get-BlockKey $script:phaseStart)
+    if ($r) {
+        $r.Course = $name
+        if ($script:blockMode -ne 'practice') { $r.Cycle = if ($script:blockMode) { $script:blockMode } else { [string]$script:presetName } }
+        Save-Blocks $r
     }
 }
 

@@ -167,7 +167,7 @@ $script:undoItem = $null
 
 # ---------- the rest of the app (app\*.ps1) ----------
 foreach ($part in @('Helpers', 'Config', 'Stats', 'Timeline', 'Away', 'Study', 'Bedtime', 'Tick', 'Subjects', 'State',
-                    'DashState', 'Settings', 'Tray', 'Courses', 'Plan', 'Import')) {
+                    'DashState', 'Settings', 'Tray', 'Courses', 'Plan', 'Import', 'Blocks')) {
     . (Join-Path $PSScriptRoot "app\$part.ps1")
 }
 
@@ -189,6 +189,7 @@ try {
     Read-Stats
     Read-Timeline
     Read-Note
+    Read-Blocks
 } catch {
     Write-Log "Startup error: $_"
     [InfoWindow]::DisplayModal([App]::Name, "Could not start:`n`n$($_.Exception.Message)`n`nFix config.json and start the app again.")

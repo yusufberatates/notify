@@ -42,10 +42,13 @@ function Add-IdleTally([string]$what, [string]$day, [double]$n) {
 function Update-IdleStretch([datetime]$now) {
     $limit = [double](Get-Opt $script:cfg 'idleCheckInMinutes' 30)
     if ($limit -le 0) { $script:idleFrom = $null; return }
+    if (Test-PracticeOn) { $script:idleFrom = $null; return }   # exam practice: working on paper is expected
     $idle = Get-IdleSeconds
     if ($idle -ge 120) {
         if (-not $script:idleFrom) {
             $script:idleFrom = $now.AddSeconds(-$idle)
+            # time in an exam practice is not asked about
+            if ($script:practiceEndedAt -and $script:idleFrom -lt $script:practiceEndedAt) { $script:idleFrom = $script:practiceEndedAt; $idle = ($now - $script:idleFrom).TotalSeconds }
             $script:idleTally = @{}
             $script:idleSnap = [pscustomobject]@{
                 Cycle = $script:cycle; Phase = $script:phase; PhaseStart = $script:phaseStart; BlockCounted = [bool]$script:blockCounted
