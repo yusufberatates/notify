@@ -18,7 +18,8 @@ function Invoke-Tick {
 function Invoke-TickCore {
     $now = Get-Now
     $gap = ($now - $script:lastTick).TotalMinutes
-    if ($gap -gt 2 -and -not $script:awaySince) {            # the PC was asleep
+    $practice = Test-PracticeOn    # exam practice: time away from the laptop is still the exam
+    if ($gap -gt 2 -and -not $script:awaySince -and -not $practice) {            # the PC was asleep
         $script:awaySince = $script:lastTick
         Set-Segment 'away' $script:lastTick
         $script:idleFrom = $null
@@ -26,7 +27,7 @@ function Invoke-TickCore {
     $script:lastTick = $now
     Update-Day $now
 
-    if (Test-Away) {
+    if ((Test-Away) -and -not $practice) {
         if (-not $script:awaySince) { $script:awaySince = $now; Set-Segment 'away' $now }
         $script:idleFrom = $null     # away time is handled as a break, not asked about
         Push-Ui
@@ -61,7 +62,7 @@ function Invoke-TickCore {
     if ($awayMin -ge [double](Get-Opt $script:cfg 'awayBreakMinutes' 5)) {
         Invoke-Return $awayMin $leftAt
     } elseif ($script:mode -eq 'study' -and $script:phase -eq 'focus' -and $awayMin -eq 0) {
-        $add = [Math]::Min($gap, 0.5)
+        $add = if ($practice) { [Math]::Min($gap, 30.0) } else { [Math]::Min($gap, 0.5) }
         $script:today.FocusMinutes = [double]$script:today.FocusMinutes + $add
         if ($script:idleFrom) { Add-IdleTally 'Focus' $script:today.Date $add }
         $script:statsDirty = $true
@@ -70,6 +71,7 @@ function Invoke-TickCore {
     if ($script:mode -eq 'study') {
         Invoke-StudyTick $now
         Invoke-Safe 'Water reminder' { Invoke-WaterTick $now }
+        if ($script:plus) { Invoke-Safe 'Distraction check' { Invoke-DistractionCheck $now } }
     } else { Invoke-IntervalTick $now }
 
     if ($script:statsDirty -and ($now - $script:statsSavedAt).TotalMinutes -ge 2) { Save-Stats }
@@ -88,7 +90,7 @@ function Get-NextTickMs {
         } elseif ($script:phaseEnd) {
             $targets += $script:phaseEnd
             if ($script:phase -eq 'focus' -and $script:nudgesDone) {
-                foreach ($m in @($script:preset.nudgeAtMinutes)) {
+                foreach ($m in @(Get-NudgeMinutes)) {
                     if ($null -ne $m -and -not $script:nudgesDone.ContainsKey([string]$m)) { $targets += $script:phaseStart.AddMinutes([double]$m) }
                 }
             }

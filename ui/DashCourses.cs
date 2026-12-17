@@ -263,12 +263,18 @@ public partial class DashPainter
         Gfx.Fill(g, p.Surface, R(24, 108, 560, 330), X(14));
         Section("COURSES IN " + month.ToString("MMMM", Inv).ToUpperInvariant(), 40, 120);
         float hy = 144;
+        Cols c = App.Plus ? PlusCols : LiteCols;
         Txt("TIME", fTiny, p.TextFaint, R(156, hy, 120, 14), L);
-        Txt("SHARE", fTiny, p.TextFaint, R(346, hy, 48, 14), RT);
-        Txt("DAYS", fTiny, p.TextFaint, R(398, hy, 40, 14), RT);
+        Txt("SHARE", fTiny, p.TextFaint, R(c.ShareX, hy, c.ShareW, 14), RT);
+        if (App.Plus)
+        {
+            Txt("ACTIVE", fTiny, p.TextFaint, R(c.ActX, hy, c.ActW, 14), RT);
+            AddTip(R(c.ActX, hy - 2, c.ActW, 18), "Of the time you logged what you did (Blocks page):\nactive work = problems, exam practice, lab reports;\npassive = reading, lecture review.");
+        }
+        Txt("DAYS", fTiny, p.TextFaint, R(c.DaysX, hy, c.DaysW, 14), RT);
         Txt("PER DAY", fTiny, p.TextFaint, R(442, hy, 62, 14), RT);
         Txt("LAST", fTiny, p.TextFaint, R(508, hy, 62, 14), RT);
-        AddTip(R(398, hy - 2, 40, 18), "Days you studied it this month");
+        AddTip(R(c.DaysX, hy - 2, c.DaysW, 18), "Days you studied it this month");
         AddTip(R(442, hy - 2, 62, 18), "Average on the days you studied it");
         AddTip(R(508, hy - 2, 62, 18), "When you last studied it");
 
@@ -282,7 +288,20 @@ public partial class DashPainter
         foreach (CourseRow r in rows) max = Math.Max(max, r.Min);
         int cap = 8, shown = rows.Count > cap ? cap - 1 : rows.Count;
         float y = 162;
-        for (int i = 0; i < shown; i++) { DrawCourseRow(rows[i], y, max, total, month, current); y += 30; }
+        // Plus: active and passive work per course, from the blocks you logged
+        Dictionary<string, double[]> kinds = null;
+        if (App.Plus)
+        {
+            DateTime mEnd = month.AddMonths(1).AddDays(-1);
+            kinds = BlockList.CourseKinds(St, month, mEnd > TodayDate ? TodayDate : mEnd);
+        }
+        for (int i = 0; i < shown; i++)
+        {
+            double[] kv = null;
+            if (kinds != null) kinds.TryGetValue(rows[i].Name, out kv);
+            DrawCourseRow(rows[i], y, max, total, month, current, kv);
+            y += 30;
+        }
         if (rows.Count > shown)
         {
             List<string> rest = new List<string>();
@@ -309,8 +328,14 @@ public partial class DashPainter
         if (warn.Count > 0) AddTip(wr, "Not studied this month" + (current ? ", or not for 7+ days" : "") + ":\n" + string.Join("\n", warn.ToArray()));
     }
 
-    void DrawCourseRow(CourseRow r, float y, double max, double total, DateTime month, bool current)
+    // Columns of the course table: Plus has an ACTIVE column, so the bar is shorter.
+    class Cols { public float BarW, TimeX, TimeW, ShareX, ShareW, ActX, ActW, DaysX, DaysW; }
+    static readonly Cols LiteCols = new Cols { BarW = 120, TimeX = 280, TimeW = 62, ShareX = 346, ShareW = 48, DaysX = 398, DaysW = 40 };
+    static readonly Cols PlusCols = new Cols { BarW = 76, TimeX = 236, TimeW = 62, ShareX = 300, ShareW = 44, ActX = 348, ActW = 52, DaysX = 402, DaysW = 36 };
+
+    void DrawCourseRow(CourseRow r, float y, double max, double total, DateTime month, bool current, double[] kinds)
     {
+        Cols cl = App.Plus ? PlusCols : LiteCols;
         RectangleF rowR = R(32, y, 544, 30);
         if (rowR.Contains(Mouse)) Gfx.Fill(g, p.Surface2, rowR, X(7));
         Color col = SubjectColor(r.Name);
@@ -320,12 +345,19 @@ public partial class DashPainter
         if (none) Txt("not studied", fSmall, p.Nudge, R(156, y, 120, 30), L);
         else
         {
-            Gfx.Fill(g, p.Track, R(156, y + 12, 120, 6), X(3));
-            Gfx.Fill(g, col, R(156, y + 12, Math.Max(6f, 120f * (float)(r.Min / max)), 6), X(3));
+            Gfx.Fill(g, p.Track, R(156, y + 12, cl.BarW, 6), X(3));
+            Gfx.Fill(g, col, R(156, y + 12, Math.Max(6f, cl.BarW * (float)(r.Min / max)), 6), X(3));
         }
-        Txt(none ? "-" : Dur(r.Min), fButton, none ? p.TextFaint : p.Text, R(280, y, 62, 30), RT);
-        Txt(total >= 1 && !none ? string.Format(Inv, "{0:0}%", 100 * r.Min / total) : "-", fSmall, p.TextDim, R(346, y, 48, 30), RT);
-        Txt(r.Days.ToString(Inv), fSmall, none ? p.TextFaint : p.TextDim, R(398, y, 40, 30), RT);
+        Txt(none ? "-" : Dur(r.Min), fButton, none ? p.TextFaint : p.Text, R(cl.TimeX, y, cl.TimeW, 30), RT);
+        Txt(total >= 1 && !none ? string.Format(Inv, "{0:0}%", 100 * r.Min / total) : "-", fSmall, p.TextDim, R(cl.ShareX, y, cl.ShareW, 30), RT);
+        double act = 0, pas = 0, unl = 0;
+        if (kinds != null) { act = kinds[0]; pas = kinds[1]; unl = kinds[2]; }
+        if (App.Plus)
+        {
+            bool known = act + pas >= 1;
+            Txt(known ? string.Format(Inv, "{0:0}%", 100 * act / (act + pas)) : "-", fSmall, known ? p.TextDim : p.TextFaint, R(cl.ActX, y, cl.ActW, 30), RT);
+        }
+        Txt(r.Days.ToString(Inv), fSmall, none ? p.TextFaint : p.TextDim, R(cl.DaysX, y, cl.DaysW, 30), RT);
         Txt(r.Days > 0 ? Dur(r.Min / r.Days) : "-", fSmall, none ? p.TextFaint : p.TextDim, R(442, y, 62, 30), RT);
         bool stale;
         string last = LastText(r, current, out stale);
@@ -342,6 +374,8 @@ public partial class DashPainter
             if (r.BestMin >= 1) tip += string.Format(Inv, "\nMost in one day: {0} on {1:ddd d MMM}", Dur(r.BestMin), r.BestDay);
         }
         if (r.Last != DateTime.MinValue) tip += string.Format(Inv, "\nLast studied: {0:ddd d MMM}", r.Last);
+        if (App.Plus && act + pas >= 1)
+            tip += "\nActive work: " + Dur(act) + ", passive: " + Dur(pas) + (unl >= 1 ? ", not logged: " + Dur(unl) : "");
         if (r.Name.Length > 0) tip += r.Listed ? "\nClick to rename or merge it" : "\nNot in your course list: click to merge it into a course or add it";
         AddTip(rowR, tip);
     }
@@ -369,6 +403,7 @@ public partial class DashPainter
             dt += pc.Min;
         }
         names.Sort(delegate(string a, string b) { return per[b].CompareTo(per[a]); });
+        Dictionary<string, Dictionary<string, double>> dayKinds = App.Plus ? BlockList.DayKinds(St, day) : null;
 
         string sub = dt >= 1
             ? Dur(dt) + " of focus" + MidDot + Plural(list.Count, "session") + MidDot + list[0].Start.ToString("HH:mm", Inv) + " " + ND + " " + list[list.Count - 1].End.ToString("HH:mm", Inv)
@@ -411,6 +446,27 @@ public partial class DashPainter
             Txt(CourseName(n), fLabel, p.Text, R(x0 + 30, y, 180, 22), L);
             string right = Dur(per[n]);
             Size rs = Gfx.Measure(g, right, fButton);
+            // Plus: what you did for it that day (from the blocks you logged)
+            Dictionary<string, double> kindMin;
+            if (dayKinds != null && dayKinds.TryGetValue(n, out kindMin))
+            {
+                List<KeyValuePair<string, double>> ks = new List<KeyValuePair<string, double>>();
+                foreach (KeyValuePair<string, double> kv in kindMin) if (kv.Key.Length > 0 && kv.Value >= 1) ks.Add(kv);
+                ks.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
+                if (ks.Count > 0)
+                {
+                    List<string> parts = new List<string>();
+                    foreach (KeyValuePair<string, double> kv in ks) parts.Add(BlockList.KindShortName(kv.Key) + " " + Dur(kv.Value));
+                    float nx = X(x0 + 30) + Gfx.Measure(g, CourseName(n), fLabel).Width + X(10);
+                    float nr = X(x0 + w - 16) - rs.Width - X(50);
+                    if (nr - nx > X(40))
+                    {
+                        RectangleF kr = new RectangleF(nx, X(y), nr - nx, X(22));
+                        Txt(string.Join(MidDot, parts.ToArray()), fTiny, p.TextFaint, kr, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                        AddTip(kr, CourseName(n) + ", what you did:\n" + string.Join("\n", parts.ToArray()));
+                    }
+                }
+            }
             Txt(right, fButton, p.Text, R(x0 + w - 16 - 90, y, 90, 22), RT);
             Txt(string.Format(Inv, "{0:0}%", 100 * per[n] / Math.Max(1, dt)), fTiny, p.TextFaint,
                 new RectangleF(X(x0 + w - 16) - rs.Width - X(46), X(y), X(40), X(22)), RT);

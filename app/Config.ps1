@@ -128,6 +128,7 @@ function Read-Config {
     }
     if ($errors.Count -gt 0) { throw ("config.json has a problem:`n- " + ($errors -join "`n- ")) }
 
+    Add-FlowPreset $c    # Plus: Flow is one of the cycles
     $script:cfg = $c
     $script:mode = $mode
     $script:dayStart = $dayStart
@@ -155,6 +156,7 @@ function Select-Preset([string]$name) {
 function Get-PresetShort([string]$key) {
     $pr = $script:study.presets.$key
     if (-not $pr) { return $key }
+    if ([bool](Get-Opt $pr 'flow' $false)) { return 'Flow' }
     $name = ([string]$pr.label -split ' - ')[0].Trim()
     return ("{0} {1}/{2}" -f $name, $pr.focusMinutes, $pr.breakMinutes)
 }
@@ -182,6 +184,7 @@ function Get-WaterDue {
 
 function Invoke-WaterTick([datetime]$now) {
     if ($script:mode -ne 'study' -or $script:phase -ne 'focus') { return }
+    if (Test-PracticeOn) { return }    # exam practice: no popups (it comes in the next block)
     if (-not $script:waterNext) { Reset-WaterReminder $now; return }
     if ($now -lt (Get-WaterDue)) { return }
     if (($now - $script:lastNoteAt).TotalSeconds -lt 60) { return }   # don't stack on another popup

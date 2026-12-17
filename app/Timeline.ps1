@@ -211,9 +211,10 @@ function Get-BlockWorked([datetime]$until) {
 
 # A block counts once half of it or more is done (used when it ends early: Win+L, a restart, a new cycle).
 function Complete-Block([datetime]$workedUntil) {
+    if ($script:plus -and $script:mode -eq 'study' -and $script:phase -eq 'focus' -and -not $script:pausedUntil -and -not $script:inactive) { Close-BlockRecord $workedUntil }
     if ($script:mode -ne 'study' -or $script:phase -ne 'focus' -or $script:blockCounted -or -not $script:phaseStart) { return }
     if ($script:pausedUntil -or $script:inactive) { return }   # nothing was running
-    if ((Get-BlockWorked $workedUntil) -ge 0.5 * [double]$script:preset.focusMinutes) { Add-Block $workedUntil }
+    if ((Get-BlockWorked $workedUntil) -ge (Get-BlockCountMin)) { Add-Block $workedUntil }
 }
 
 # Signing out, shutting down or Exit: a block that was at least half done counts, like one you leave with Win+L.

@@ -11,15 +11,18 @@ function Get-UpNext {
         elseif ($script:pausedUntil -ne [DateTime]::MaxValue) { $items += ("Reminders resume {0:HH:mm}" -f $script:pausedUntil) }
     } elseif ($script:mode -eq 'study' -and -not $script:awaySince) {
         if ($script:phase -eq 'focus') {
-            foreach ($m in @($script:preset.nudgeAtMinutes)) {
+            $shownNudges = 0
+            foreach ($m in @(Get-NudgeMinutes)) {
                 if ($null -eq $m -or $script:nudgesDone.ContainsKey([string]$m)) { continue }
                 $t = $script:phaseStart.AddMinutes([double]$m)
-                if ($t -gt $now -and $t -lt $script:phaseEnd) { $items += ("Stand-up {0:HH:mm}" -f $t) }
+                if ($t -gt $now -and $t -lt $script:phaseEnd -and ($script:blockMode -ne 'flow' -or $shownNudges -lt 1)) { $items += ("Stand-up {0:HH:mm}" -f $t); $shownNudges++ }   # flow: only the next one
             }
             $every = [int](Get-Opt $script:preset 'longBreakEvery' 0)
-            $nextIsLong = ($every -gt 0 -and ($script:cycle % $every) -eq 0)
-            $items += ("{0} {1:HH:mm}" -f $(if ($nextIsLong) { 'Long break' } else { 'Break' }), $script:phaseEnd)
-            if ($script:waterNext -and (Get-WaterReminder) -and (Get-WaterDue) -lt $script:phaseEnd -and [int]$script:today.WaterGlasses -lt (Get-WaterGoal) -and -not (Test-WaterQuiet (Get-WaterDue))) {
+            $nextIsLong = ($script:blockMode -eq '' -and $every -gt 0 -and ($script:cycle % $every) -eq 0)
+            if ($script:blockMode -eq 'flow') { $items += 'Break when you stop' }
+            elseif ($script:blockMode -eq 'practice') { $items += ("Practice ends {0:HH:mm}" -f $script:phaseEnd) }
+            else { $items += ("{0} {1:HH:mm}" -f $(if ($nextIsLong) { 'Long break' } else { 'Break' }), $script:phaseEnd) }
+            if ($script:blockMode -ne 'practice' -and $script:waterNext -and (Get-WaterReminder) -and (Get-WaterDue) -lt $script:phaseEnd -and [int]$script:today.WaterGlasses -lt (Get-WaterGoal) -and -not (Test-WaterQuiet (Get-WaterDue))) {
                 $items += ("Water {0:HH:mm}" -f (Get-WaterDue))
             }
         } else {
@@ -64,9 +67,16 @@ function New-DashState([switch]$Full) {
         if ($script:phase -eq 'focus') {
             $st.Phase = 'focus'; $st.PhaseStart = $script:phaseStart; $st.PhaseEnd = $script:phaseEnd
             $st.Title = "Focus block{0}" -f (Get-BlockPosition)
-            if ($script:subject) { $st.Title += " - " + $script:subject }
             $nextIsLong = ($every -gt 0 -and ($script:cycle % $every) -eq 0)
             $st.SubText = "left {0} {1} at {2:HH:mm}" -f $script:dot, $(if ($nextIsLong) { 'long break' } else { 'break' }), $script:phaseEnd
+            if ($script:blockMode -eq 'flow') {
+                $st.Title = 'Flow block'; $st.SubText = "so far {0} break when you stop" -f $script:dot; $st.CanExtend = $false
+                $st.BlocksPerSet = 0
+            } elseif ($script:blockMode -eq 'practice') {
+                $st.Title = 'Exam practice'; $st.SubText = "left {0} ends at {1:HH:mm}" -f $script:dot, $script:phaseEnd
+                $st.BlocksPerSet = 0
+            }
+            if ($script:subject) { $st.Title += " - " + $script:subject }
         } else {
             $st.Phase = if ($script:isLongBreak) { 'longbreak' } else { 'break' }
             $st.PhaseStart = $script:breakStart; $st.PhaseEnd = $script:phaseEnd
@@ -110,6 +120,7 @@ function New-DashState([switch]$Full) {
     $st.ExamNames = [string[]]@($exams | ForEach-Object { $_.Name })
     $st.ExamDates = [datetime[]]@($exams | ForEach-Object { $_.Date })
     $st.NoteText = [string]$script:noteText
+    if ($script:plus) { Add-BlockFields $st ([bool]$Full) }
 
     if ($Full) {
         $st.Full = $true
@@ -158,10 +169,11 @@ function Push-Ui {
     if ($mini) { [MiniTimer]::Push($st) }
 }
 
-function Show-Dashboard([switch]$Settings, [switch]$Courses, [switch]$Plan) {
+function Show-Dashboard([switch]$Settings, [switch]$Courses, [switch]$Plan, [switch]$Blocks, [switch]$FocusGoal, [string]$Key = '') {
     $st = New-DashState -Full
     if ($Settings) { [Dashboard]::OpenSettings($st) }
     elseif ($Courses) { [Dashboard]::OpenCourses($st) }
     elseif ($Plan -and $script:plus) { [Dashboard]::OpenPlan($st) }
+    elseif ($Blocks -and $script:plus) { [Dashboard]::OpenBlocks($st, $Key, [bool]$FocusGoal) }
     else { [Dashboard]::Open($st) }
 }
