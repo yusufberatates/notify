@@ -1,6 +1,19 @@
 # Study Tracker
 
-A tray app for long study days. It tracks your study time per course (subject) and runs focus/break cycles with health reminders, using **silent popups that still show in Do Not Disturb**. It has a one-page dashboard, a **Courses** page, a small floating timer, and it starts automatically when you sign in to Windows.
+A Windows tray app for long study days. It records how long you study each course, shows which courses get your time and which don't, and runs focus/break cycles with health reminders (stand up, look away, drink water, wind down at night). Its popups are **silent and still show in Do Not Disturb**.
+
+- **Courses page:** time per course for each month, every session of each day, and the courses that need time.
+- **Dashboard:** today's focus, timeline, last 7 days, 16-week heatmap, streaks and goals.
+- **Floating timer** and a tray icon that show the current block.
+- Starts automatically when you sign in to Windows.
+
+*Study Tracker was called Health Reminders before; the file names (`HealthReminders.*`) stayed the same so updates and restarts keep working.*
+
+## Getting started
+1. Put the folder where it will stay and double-click `Start-HealthReminders.vbs`. The tray icon and the floating timer appear.
+2. Run `Install-Startup.ps1` once so it starts at sign-in.
+3. Open the dashboard (click the tray icon), click the gear and add your **courses** under *Subjects* (for example `PHYS331`).
+4. Before you study, pick the course in the dashboard header (or right-click the floating timer > Subject). Focus time goes to the course picked at that moment.
 
 ## Daily use
 - **Floating timer:** a small always-on-top pill such as `FOCUS 1/3  23:14`.
@@ -31,20 +44,30 @@ A tray app for long study days. It tracks your study time per course (subject) a
 - **16-week heatmap** (darker = closer to the goal).
 - **Next time, start with:** a line along the bottom for where to continue. Enter, clicking elsewhere or switching to another window saves it; Esc undoes the edit. It appears once, in the first focus popup of your next study day that comes while you are at the laptop.
 - Hover over anything for details. **Esc** closes the dashboard.
-- **Courses** (button next to the gear, or *Courses...* in the tray menu): time per course, from your timeline. Your subjects are your courses.
-  - **Month:** switch with the arrows next to the month name (*This month* jumps back). The line on the right gives the month's total, how many days you studied and the average per study day.
-  - **Courses in the month:** one row per course, most time first: total time, share of the month, days you studied it, average on those days, and when you last studied it (amber when 7+ days ago). A course on your list with no time this month says *not studied*. *Needs time* along the bottom names the courses with no time this month or none for a week or more. Hover over a row for its sessions and best day.
-  - **Day detail:** for the day you pick (today at first): each course's time and share, and every session with its start, end and length. Back-to-back pieces of the same course count as one session. *Not studied* lists your courses with no time that day. Change the day with the arrows, the Left/Right arrow keys, or by clicking a day in the grid.
-  - **Every day:** a grid of the month, one row per course, with hours in each cell (hover for the exact time) and a total per day and per course. Click a day to see its sessions. Esc goes back to the dashboard.
 - **Settings** (gear button), saved right away:
   - cycle, daily and weekly focus goals, water goal
   - bedtime reminder on/off and time (between 30 min and 12 h before the day starts at 04:00, so 16:00 to 03:30)
   - how long away counts as a break
   - theme (Follow Windows, Dark or Light) and the floating timer
-  - **subjects**: type one and press Enter (up to 8). Click one to use it, rename it or merge it into another (the whole timeline follows); x removes it (its time stays in the stats). A name that is only in your timeline (a typo, a removed subject) shows as an outlined pill: click it to merge it into a subject.
+  - **subjects** (your courses): type one and press Enter (up to 8). Click one to use it, rename it or merge it into another (the whole history follows). **x** removes it from your list only: its time keeps its name and still shows on the Courses page as a past course. A name that is only in your history (a typo, a removed course) shows as an outlined pill: click it to merge it into a course, add it back, or *Remove the name* (its time then counts as *No subject*; nothing is deleted).
   - **exams**: name and date (`18.12`, `18.12.2026` or `2026-12-18`), then Add; x removes one. A date that has passed is refused (check the year). Past exams are hidden.
 
 The theme follows Windows' dark/light app mode and applies to the dashboard, popups, floating timer and menus.
+
+## Courses page
+Open it with the **Courses** button next to the gear, or *Courses (time per course)...* in the tray menu. Esc goes back to the dashboard. All numbers come from your timeline, so they include time added with *I was studying* and leave out time removed with *I wasn't studying*.
+
+- **Month:** switch with the arrows next to the month name (*This month* jumps back). The line on the right gives the month's total, on how many days you studied and the average per study day.
+- **Courses in the month:** one row per course, most time first, with:
+  - total time and a bar, and its **share** of the month
+  - **days** you studied it and the average **per day** on those days
+  - when you **last** studied it (amber when 7+ days ago)
+
+  A course on your list with no time this month says *not studied*. **Needs time** along the bottom names the courses with no time this month, or none for a week or more. Hover over a row for its sessions and best day; click it to rename it or merge it into another course (a grey row is a past course that is not on your list: merge it or add it back).
+- **Day detail:** the day you pick (today at first): each course's time and share of the day, and every session with its start, end and length. Back-to-back pieces of the same course count as one session. *Not studied* lists your courses that got no time that day. Change the day with the arrows, the Left/Right arrow keys, or by clicking a day in the grid.
+- **Every day:** the whole month as a grid, one row per course, with hours in each cell (darker = more; hover for the exact time) and totals per day and per course. Click a day to see its sessions above.
+
+Time studied without a course picked shows as **No subject**. To give it a course later, drag over it on the dashboard's timeline that day, choose *I wasn't studying*, pick the course, then *I was studying* for the same span.
 
 ## Tray menu (right-click)
 - Open dashboard, start a focus block now, take my break now
@@ -77,7 +100,7 @@ A **Drink water** popup comes if 60 minutes pass without a logged glass (logging
 
 ## Your data
 - `stats.csv`: one row per day with focus minutes, completed blocks and glasses of water. It uses `;` as the separator, so Excel opens it in columns.
-- `timeline.csv`: each day's focus, break, away and paused periods (focus lines end with the subject, if any), the times of each glass, and when each block counted (`block`).
+- `timeline.csv`: each day's focus, break, away and paused periods (focus lines end with the course, if any), the times of each glass, and when each block counted (`block`). The Courses page is built from it.
 - `state.txt`: where the schedule is (block, break, pause), so a restart goes on from there.
 - `timeline.open`: the timeline part that is still running, saved about once a minute. After a crash it is added to `timeline.csv` at the next start, so at most a minute is lost.
 - `note.txt`: the *Next time, start with* note.
@@ -124,6 +147,8 @@ Check `HealthReminders.log` first: starts, stops and errors are written there.
 | Blocked or deleted by antivirus, or a company PC refuses it | The launcher runs PowerShell hidden with `-ExecutionPolicy Bypass`, which some security tools or policies block | Allow the folder in the antivirus, or ask the PC's admin. On a managed PC it may not be allowed at all |
 | It no longer starts at sign-in | The folder was moved or renamed, so the startup shortcut points to the old place | Run `Install-Startup.ps1` again from the new folder |
 | *Reload config.json* changes nothing and a popup names a setting | A wrong value in `config.json` | Fix the named setting (see *Settings*) and reload again |
+| A course you removed shows as *No subject* | *Remove the name* was used on it, which clears its name from the history (the time stays) | Pick that time on the timeline and use *I was studying* with the right course, or ask for the lines in `timeline.csv` to be renamed (with the app closed) |
+| An old or misspelled course name still shows on the Courses page | Its name is still on some past study time | Click its row (or its outlined pill in Settings) and merge it into the right course |
 | An edit to `stats.csv` or `timeline.csv` disappears | The running app rewrites the whole file from memory | Exit the app from the tray menu, edit the file, then start it again |
 | Excel shows an old copy of the stats | *Open stats in Excel* opens a read-only copy made at that moment | Open it again from the tray menu |
 | The floating timer is gone | It is hidden, or a fullscreen app is open | Tray menu > floating timer on, or leave fullscreen |
@@ -135,7 +160,8 @@ Check `HealthReminders.log` first: starts, stops and errors are written there.
 - **One computer.** Stats live in this folder; nothing syncs between devices or to the cloud.
 - **Away is detected only by** Win+L, sleep, sign-out, or no keyboard or mouse input (the *Were you studying?* question). It cannot tell reading on paper from being out of the room unless you tell it.
 - **The study day starts at 04:00**, and the bedtime reminder must be 30 min to 12 h before that.
-- **Up to 8 subjects.**
+- **Up to 8 courses** in your list (past courses in the history have no limit).
+- **One course at a time:** focus time goes to the course picked in the header; switch it when you change course.
 - **Data files must not be edited while the app runs** (they are rewritten from memory).
 - **Popups appear on the main screen**, in the bottom-right corner.
 - Only the app's own popups have buttons and show in Do Not Disturb; with `notifyStyle: "toast"` Windows notifications are used, which DND hides.
