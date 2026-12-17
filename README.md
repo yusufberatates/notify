@@ -1,6 +1,6 @@
-# Health Reminders (silent)
+# Study Tracker
 
-A tray app for long study days. It runs focus/break cycles with health reminders, using **silent popups that still show in Do Not Disturb**. It has a one-page dashboard and a small floating timer, and it starts automatically when you sign in to Windows.
+A tray app for long study days. It tracks your study time per course (subject) and runs focus/break cycles with health reminders, using **silent popups that still show in Do Not Disturb**. It has a one-page dashboard, a **Courses** page, a small floating timer, and it starts automatically when you sign in to Windows.
 
 ## Daily use
 - **Floating timer:** a small always-on-top pill such as `FOCUS 1/3  23:14`.
@@ -31,6 +31,11 @@ A tray app for long study days. It runs focus/break cycles with health reminders
 - **16-week heatmap** (darker = closer to the goal).
 - **Next time, start with:** a line along the bottom for where to continue. Enter, clicking elsewhere or switching to another window saves it; Esc undoes the edit. It appears once, in the first focus popup of your next study day that comes while you are at the laptop.
 - Hover over anything for details. **Esc** closes the dashboard.
+- **Courses** (button next to the gear, or *Courses...* in the tray menu): time per course, from your timeline. Your subjects are your courses.
+  - **Month:** switch with the arrows next to the month name (*This month* jumps back). The line on the right gives the month's total, how many days you studied and the average per study day.
+  - **Courses in the month:** one row per course, most time first: total time, share of the month, days you studied it, average on those days, and when you last studied it (amber when 7+ days ago). A course on your list with no time this month says *not studied*. *Needs time* along the bottom names the courses with no time this month or none for a week or more. Hover over a row for its sessions and best day.
+  - **Day detail:** for the day you pick (today at first): each course's time and share, and every session with its start, end and length. Back-to-back pieces of the same course count as one session. *Not studied* lists your courses with no time that day. Change the day with the arrows, the Left/Right arrow keys, or by clicking a day in the grid.
+  - **Every day:** a grid of the month, one row per course, with hours in each cell (hover for the exact time) and a total per day and per course. Click a day to see its sessions. Esc goes back to the dashboard.
 - **Settings** (gear button), saved right away:
   - cycle, daily and weekly focus goals, water goal
   - bedtime reminder on/off and time (between 30 min and 12 h before the day starts at 04:00, so 16:00 to 03:30)
@@ -45,6 +50,7 @@ The theme follows Windows' dark/light app mode and applies to the dashboard, pop
 - Open dashboard, start a focus block now, take my break now
 - Drank a glass of water (with undo)
 - **Subject**, **Cycle** (Deep 50/10, Pomodoro 25/5, Extra-deep 90/20) and **Bedtime reminder** time (a time set on the dashboard, like 21:00, gets its own line)
+- **Courses...** opens the Courses page
 - Pause, **I wasn't studying** (the last 15 min to 2 hours, *Pick the time on the timeline...* which opens the dashboard, and Undo), resume, floating timer on/off, settings
 - Open stats in Excel (a read-only copy, so Excel can't lock the file or rewrite its dates), reload config.json, test popup, exit
 

@@ -1,4 +1,4 @@
-# Health Reminders - silent study and health reminders for long laptop days.
+# Study Tracker - study time per course, plus silent study and health reminders for long laptop days.
 # Tray app with a dashboard, a floating timer, and silent popups that still show in Do Not Disturb.
 # Settings: config.json. Daily stats: stats.csv. Timeline of each day: timeline.csv.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads it with the ANSI code page.
@@ -122,6 +122,7 @@ $script:todaySegments = New-Object System.Collections.Generic.List[object]
 $script:todayWater = New-Object System.Collections.Generic.List[datetime]
 $script:recentSubjects = @{}   # day -> @{ subject -> focus minutes }, last 7 study days
 $script:stopTimes = @{}        # day -> end of the last focus or break segment
+$script:allSessions = $null    # every focus piece of the timeline (List[StudySession]), for the Courses page
 $script:subject = ''
 $script:windDown = $null; $script:activeStart = $null; $script:activeEnd = $null
 $script:timer = $null
@@ -616,10 +617,10 @@ function Open-StatsCopy {
     Save-Stats
     if (-not (Test-Path $script:statsPath)) { return }
     $dir = [System.IO.Path]::GetTempPath()
-    $dest = Join-Path $dir 'Health Reminders stats (copy).csv'
+    $dest = Join-Path $dir 'Study Tracker stats (copy).csv'
     try {
         if (Test-Path $dest) { Set-ItemProperty -Path $dest -Name IsReadOnly -Value $false; Remove-Item $dest -Force -ErrorAction Stop }
-    } catch { $dest = Join-Path $dir ("Health Reminders stats (copy {0:HHmmss}).csv" -f (Get-Date)) }
+    } catch { $dest = Join-Path $dir ("Study Tracker stats (copy {0:HHmmss}).csv" -f (Get-Date)) }
     Copy-Item $script:statsPath $dest -Force
     Set-ItemProperty -Path $dest -Name IsReadOnly -Value $true
     Start-Process $dest
@@ -642,9 +643,19 @@ function Read-Timeline {
     Import-TimelineData
 }
 
+# A focus piece for the Courses page (all days, not only the last week).
+function Add-StudySession([string]$day, [datetime]$s, [datetime]$e, [string]$subject) {
+    if ($e -le $s) { return }
+    $d = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact($day, 'yyyy-MM-dd', $script:inv, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { return }
+    if ($null -eq $script:allSessions) { $script:allSessions = New-Object 'System.Collections.Generic.List[StudySession]' }
+    $script:allSessions.Add([StudySession]::new($d, $s, $e, $subject))
+}
+
 # Per-day numbers for the dashboard: focus minutes per subject and the time you stopped (last focus or break).
 function Add-SegmentStats([string]$day, [datetime]$s, [datetime]$e, [string]$kind, [string]$subject) {
     if ($kind -eq 'focus') {
+        Add-StudySession $day $s $e $subject
         if (-not $script:recentSubjects.ContainsKey($day)) { $script:recentSubjects[$day] = @{} }
         $h = $script:recentSubjects[$day]
         $h[$subject] = [double]$h[$subject] + ($e - $s).TotalMinutes
@@ -654,13 +665,15 @@ function Add-SegmentStats([string]$day, [datetime]$s, [datetime]$e, [string]$kin
     }
 }
 
-# Loads today's segments and water, plus subject minutes and stop times of the last 7 study days.
+# Loads today's segments and water, subject minutes and stop times of the last 7 study days,
+# and the focus pieces of all days (Courses page).
 function Import-TimelineData {
     $script:todaySegments = New-Object System.Collections.Generic.List[object]
     $script:todayWater = New-Object System.Collections.Generic.List[datetime]
     $script:todayBlockTimes = New-Object System.Collections.Generic.List[datetime]
     $script:recentSubjects = @{}
     $script:stopTimes = @{}
+    $script:allSessions = New-Object 'System.Collections.Generic.List[StudySession]'
     if (-not (Test-Path $script:timelinePath)) { return }
     $todayDate = [datetime]::ParseExact($script:today.Date, 'yyyy-MM-dd', $script:inv)
     $keys = @{}
@@ -668,13 +681,16 @@ function Import-TimelineData {
     try { $lines = [System.IO.File]::ReadAllLines($script:timelinePath) } catch { Write-Log "Could not read timeline: $_"; return }
     foreach ($line in $lines) {
         $f = $line.Split(';')
-        if ($f.Length -lt 4 -or -not $keys.ContainsKey($f[0])) { continue }
+        if ($f.Length -lt 4) { continue }
+        $recent = $keys.ContainsKey($f[0])
+        if (-not $recent -and $f[3] -ne 'focus') { continue }
         try {
             $s = [datetime]::ParseExact($f[1], 's', $script:inv)
             $e = [datetime]::ParseExact($f[2], 's', $script:inv)
         } catch { continue }   # a damaged line is skipped, the rest of the day still loads
         $kind = $f[3]
         $subject = if ($f.Length -ge 5) { $f[4] } else { '' }
+        if (-not $recent) { Add-StudySession $f[0] $s $e $subject; continue }
         if ($f[0] -eq $script:today.Date) {
             if ($kind -eq 'water') { $script:todayWater.Add($s) }
             elseif ($kind -eq 'unwater') { if ($script:todayWater.Count -gt 0) { $script:todayWater.RemoveAt($script:todayWater.Count - 1) } }
@@ -1568,9 +1584,8 @@ function Remove-Subject([string]$name) {
 function Get-OldSubjects {
     $list = @(Get-Subjects)
     $seen = @{}
-    foreach ($day in @($script:recentSubjects.Keys)) {
-        foreach ($k in @($script:recentSubjects[$day].Keys)) { if ($k -and $list -cnotcontains $k) { $seen[$k] = $true } }
-    }
+    # all of the timeline, so an old typo can still be merged weeks later
+    if ($script:allSessions) { foreach ($ss in $script:allSessions) { $k = $ss.Subject; if ($k -and $list -cnotcontains $k) { $seen[$k] = $true } } }
     if ($script:segKind -eq 'focus' -and $script:segSubject -and $list -cnotcontains $script:segSubject) { $seen[$script:segSubject] = $true }
     return @($seen.Keys | Sort-Object)
 }
@@ -1928,6 +1943,8 @@ function New-DashState([switch]$Full) {
         $live = ($script:segKind -and $script:segStart -and $now -gt $script:segStart)
         if ($live) { $st.Segments.Add([Segment]::new($script:segStart, $now, [string]$script:segKind, [string]$script:segSubject)) }
         foreach ($t in $script:todayWater) { $st.WaterTimes.Add($t) }
+        if ($script:allSessions) { $st.Sessions.AddRange($script:allSessions) }
+        if ($live -and $script:segKind -eq 'focus') { $st.Sessions.Add([StudySession]::new((Get-StudyDate $script:segStart), $script:segStart, $now, [string]$script:segSubject)) }
         $todayDate = [datetime]::ParseExact($script:today.Date, 'yyyy-MM-dd', $script:inv)
         for ($i = 111; $i -ge 0; $i--) {
             $d = $todayDate.AddDays(-$i)
@@ -1966,9 +1983,9 @@ function Push-Ui {
     if ($mini) { [MiniTimer]::Push($st) }
 }
 
-function Show-Dashboard([switch]$Settings) {
+function Show-Dashboard([switch]$Settings, [switch]$Courses) {
     $st = New-DashState -Full
-    if ($Settings) { [Dashboard]::OpenSettings($st) } else { [Dashboard]::Open($st) }
+    if ($Settings) { [Dashboard]::OpenSettings($st) } elseif ($Courses) { [Dashboard]::OpenCourses($st) } else { [Dashboard]::Open($st) }
 }
 
 # ---------- settings changed from the dashboard ----------
@@ -2115,6 +2132,7 @@ function Invoke-UiAction([string]$action, [string]$arg) {
         switch ($action) {
             'opendash'      { Show-Dashboard; return }
             'settings'      { Show-Dashboard -Settings; return }
+            'courses'       { Show-Dashboard -Courses; return }
             'breaknow'      { Invoke-BreakNow }
             'focusnow'      { Invoke-StartFocusNow }
             'extend'        { Invoke-Extend }
@@ -2145,7 +2163,7 @@ function Invoke-UiAction([string]$action, [string]$arg) {
             'openstats'     { Open-StatsCopy }
             'editconfig'    { Start-Process notepad.exe $script:configPath }
             'reload'        { Invoke-Reload }
-            'testpopup'     { Send-Note 'Test - Health reminders' 'Silent popups are working, even in Do Not Disturb.' 'info' 8 @('ok|Nice') }
+            'testpopup'     { Send-Note 'Test - Study Tracker' 'Silent popups are working, even in Do Not Disturb.' 'info' 8 @('ok|Nice') }
             'exit'          { Exit-App; return }
         }
         Update-Menus
@@ -2285,7 +2303,7 @@ function Update-SubjectMenu {
 function Build-Tray {
     $script:tray = New-Object System.Windows.Forms.NotifyIcon
     $script:tray.Icon = $script:appIcon
-    $script:tray.Text = 'Health reminders'
+    $script:tray.Text = 'Study Tracker'
     $script:tray.Visible = $true
 
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
@@ -2338,6 +2356,7 @@ function Build-Tray {
     $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
     $script:miniItem = New-MenuItem 'Floating timer' { Invoke-UiAction 'mini' $(if ([MiniTimer]::IsOpen) { 'hide' } else { 'show' }) }
     $null = $menu.Items.Add($script:miniItem)
+    $null = $menu.Items.Add((New-MenuItem 'Courses (time per course)...' { Invoke-UiAction 'courses' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Settings...' { Invoke-UiAction 'settings' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Open stats in Excel (copy)' { Invoke-UiAction 'openstats' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Reload config.json' { Invoke-UiAction 'reload' '' }))
@@ -2369,7 +2388,7 @@ try {
     Read-Note
 } catch {
     Write-Log "Startup error: $_"
-    [InfoWindow]::DisplayModal('Health reminders', "Could not start:`n`n$($_.Exception.Message)`n`nFix config.json and start the app again.")
+    [InfoWindow]::DisplayModal('Study Tracker', "Could not start:`n`n$($_.Exception.Message)`n`nFix config.json and start the app again.")
     exit 1
 }
 [System.Windows.Forms.ToolStripManager]::Renderer = New-Object ThemedRenderer
