@@ -7,10 +7,12 @@ A Windows tray app for long study days. It records how long you study each cours
 - **Floating timer** and a tray icon that show the current block.
 - Starts automatically when you sign in to Windows.
 
-*Study Tracker was called Health Reminders before; the file names (`HealthReminders.*`) stayed the same so updates and restarts keep working.*
+It comes in editions: **Lite** (everything above) and **Plus** (Lite, plus planning per course and exam; fully offline). A **Pro** edition with online features is planned. See [Editions](#editions).
+
+*Study Tracker was called Health Reminders before. `Start-HealthReminders.vbs` is still there so old shortcuts keep working.*
 
 ## Getting started
-1. Put the folder where it will stay and double-click `Start-HealthReminders.vbs`. The tray icon and the floating timer appear.
+1. Put the folder where it will stay and double-click `Start-StudyTracker.vbs`. The tray icon and the floating timer appear. (For Plus, see [Editions](#editions).)
 2. Run `Install-Startup.ps1` once so it starts at sign-in.
 3. Open the dashboard (click the tray icon), click the gear and add your **courses** under *Subjects* (for example `PHYS331`).
 4. Before you study, pick the course in the dashboard header (or right-click the floating timer > Subject). Focus time goes to the course picked at that moment.
@@ -50,7 +52,7 @@ A Windows tray app for long study days. It records how long you study each cours
   - how long away counts as a break
   - theme (Follow Windows, Dark or Light) and the floating timer
   - **subjects** (your courses): type one and press Enter (up to 8). Click one to use it, rename it or merge it into another (the whole history follows). **x** removes it from your list only: its time keeps its name and still shows on the Courses page as a past course. A name that is only in your history (a typo, a removed course) shows as an outlined pill: click it to merge it into a course, add it back, or *Remove the name* (its time then counts as *No subject*; nothing is deleted).
-  - **exams**: name and date (`18.12`, `18.12.2026` or `2026-12-18`), then Add; x removes one. A date that has passed is refused (check the year). Past exams are hidden.
+  - **exams**: name and date (`18.12`, `18.12.2026` or `2026-12-18`), then Add; x removes one. A date that has passed is refused (check the year). Past exams are hidden. (Plus: on the Plan page; its Settings have *Course at block start* instead.)
 
 The theme follows Windows' dark/light app mode and applies to the dashboard, popups, floating timer and menus.
 
@@ -67,7 +69,40 @@ Open it with the **Courses** button next to the gear, or *Courses (time per cour
 - **Day detail:** the day you pick (today at first): each course's time and share of the day, and every session with its start, end and length. Back-to-back pieces of the same course count as one session. *Not studied* lists your courses that got no time that day. Change the day with the arrows, the Left/Right arrow keys, or by clicking a day in the grid.
 - **Every day:** the whole month as a grid, one row per course, with hours in each cell (darker = more; hover for the exact time) and totals per day and per course. Click a day to see its sessions above.
 
-Time studied without a course picked shows as **No subject**. To give it a course later, drag over it on the dashboard's timeline that day, choose *I wasn't studying*, pick the course, then *I was studying* for the same span.
+Time studied without a course picked shows as **No subject**. To give it a course later, drag over it on the dashboard's timeline that day, choose *I wasn't studying*, pick the course, then *I was studying* for the same span. (Plus moves it in one click: see below.)
+
+## Editions
+| | Lite | Plus |
+|---|---|---|
+| Focus/break cycles, health reminders, dashboard, Courses page | yes | yes |
+| Pick the course when a block starts (buttons in the focus popup); the floating timer shows the course | | yes |
+| Move focus time to another course (any day) | | yes |
+| Exams linked to courses, with a study target and progress (**Plan** page) | | yes |
+| Weekly hours target and an own cycle per course | | yes |
+| Today's time per course on the dashboard (timeline and Focus card in course colors) | | yes |
+| Internet, AI, phone | | (Pro, planned) |
+
+Each edition lives in its own folder with its own settings and data, and only one runs at a time: starting one hands over from the one that is running (it saves first). The edition of a folder is in `edition.txt` (none = Lite).
+
+**Install or update Plus** from this folder, in PowerShell:
+```
+.\Install-Edition.ps1 -Edition plus -Dest "C:\Users\you\Study Tracker Plus" -ImportFrom "C:\path\to\Lite" -Startup -Start
+```
+- `-ImportFrom` is your Lite folder. At Plus's first start it copies Lite's settings and history (stats, timeline, note, where the block is), so you go on where Lite was. Lite's folder is not changed.
+- `-Startup` makes Plus start at sign-in instead of Lite. `-Start` starts it now (Lite hands over within 15 seconds).
+- Run the same command again to update Plus: the code is replaced, its settings and data are kept.
+- **Back to Lite:** start Lite's launcher (`Start-StudyTracker.vbs`, or `Start-HealthReminders.vbs /restart` in an older Lite folder). Plus hands over. Time you then record in Lite can be brought into Plus later with *Import new time from Lite* (Plus settings): only what Lite recorded after the last import is added, so nothing is counted twice.
+
+## Plus
+- **Header tabs:** *Today* (the dashboard), *Courses* (the Courses page), *Plan*. The course pill shows the course your focus time counts for.
+- **Course buttons when a block starts:** the focus popup lists your courses, the current one first (with a check mark), and suggests the one that needs time most (for example *Suggested: PHYS210 (1h 49m left today, exam Mon 28 Dec)*). Clicking a course in the first 3 minutes of a block moves the whole block to it, and it takes that course's cycle; later, the course changes from that moment. Turn the buttons off in Settings (*Course at block start*).
+- **Floating timer:** shows the course in its color, like `PHYS331  1/2`.
+- **Plan page:**
+  - **Exams:** each exam with the course it counts, how much of its study target is done, and how much a day that leaves. An exam counts the course with the same name (`PHYS 210` counts `PHYS210`; `PHYS 331 midterm` counts `PHYS331`), from 4 weeks before it, or from the day after the same course's previous exam. The default target is 15 h. Click an exam to change its target, pick its course (or none), or remove it. Add exams at the bottom.
+  - **Today's plan:** what each exam and weekly target asks of today (as of this morning), with what is done. Click a course to switch to it. **Next** names the course to study now, with a *Switch* button.
+  - **This week:** each course against its weekly target. Click a course to set its **weekly target** (hours, or from its ECTS credits: about 1.2 h a week per credit) or its **own cycle** (for example Pomodoro for one course and Extra-deep for another; it applies from the course's next block). The same menu is on the course pills in Settings and the rows of the Courses page.
+- **Move time to another course:** click a focus part of today's timeline and choose *This part was another course*, or drag over a span and choose *The focus ... was another course*. On the Courses page, click any session (any day) and choose *Move to ...*. *I was studying* asks which course. All of these offer Undo. Moving time up to now also switches the current course.
+- **Today per course:** today's timeline shows focus in course colors with each course's time in the legend, and the Focus card's bar is split by course (hover for the numbers).
 
 ## Tray menu (right-click)
 - Open dashboard, start a focus block now, take my break now
@@ -104,6 +139,7 @@ A **Drink water** popup comes if 60 minutes pass without a logged glass (logging
 - `state.txt`: where the schedule is (block, break, pause), so a restart goes on from there.
 - `timeline.open`: the timeline part that is still running, saved about once a minute. After a crash it is added to `timeline.csv` at the next start, so at most a minute is lost.
 - `note.txt`: the *Next time, start with* note.
+- Plus: `import-from.txt` (Lite's folder), `import.txt` (up to when Lite's time is in), `timeline.before-import.csv` (the timeline before the last *Import new time from Lite*).
 - `stats.csv.bak`: the previous version of `stats.csv`. If `stats.csv` ever can't be read, the app keeps it as `stats.unreadable-<time>.csv` and loads the backup.
 - A study day runs 04:00 to 04:00, so studying after midnight counts for the evening before.
 
@@ -112,6 +148,7 @@ Most settings are on the dashboard's settings page. For the rest, edit `config.j
 - `preset`: `deep`, `pomodoro` or `extradeep`. You can also edit the presets themselves or add your own.
 - `focusGoalMinutes` (default 300), `weeklyGoalMinutes` (default 1500), `water.goalGlasses`, `water.glassMl`, `water.stopAtWindDown`
 - `subjects`, `subject`, `exams` (`[{ "name": "QM midterm", "date": "2026-12-18" }]`): easier to change on the settings page
+- Plus: an exam can have `"course"` (the course it counts; `""` = none; without it, the course with the same name) and `"hours"` (its study target). `examTargetHours` (default 15) is the target of exams without one. `courseSettings` (`[{ "name": "PHYS331", "weeklyHours": 7, "cycle": "pomodoro" }]`) holds each course's weekly target and own cycle. `askCourse` (default true): the course buttons in the focus popup.
 - `theme`: `auto` (follow Windows), `dark` or `light`
 - `miniTimerShow`, `miniTimerX`, `miniTimerY`: the floating timer and its position (`null` = bottom-right corner); `miniTimerHideInFullscreen` (default true)
 - `bedtime.windDownTime`, `bedtime.repeatMinutes`, `bedtime.windDownEnabled`
@@ -124,26 +161,27 @@ Most settings are on the dashboard's settings page. For the rest, edit `config.j
 - `notifyStyle`: `"toast"` uses normal Windows notifications instead. These are hidden by Do Not Disturb and have no buttons, so *Were you studying?* and Undo still use the app's own popup.
 
 ## Files
-- `HealthReminders.ps1` is the app.
-- `HealthReminders.cs` holds the dashboard, floating timer, popup and tray icon code.
-- `Start-HealthReminders.vbs` starts the app without a console window. `Start-HealthReminders.vbs /restart` restarts a running app (for example after an update): it saves where it was, closes, and the new one goes on from there.
-- `Install-Startup.ps1` adds the app to startup. Use `-Uninstall` to remove it.
-- `HealthReminders.log` records starts and any errors (a repeated error is written once with a count). Over 1 MB, it moves to `HealthReminders.old.log` at the next start.
+- `StudyTracker.ps1` starts the app; the rest of it is in `app\*.ps1` (one file per part: config, stats, timeline, study cycle, courses, plan, import, tray...).
+- `ui\*.cs` hold the dashboard, Plan and Courses pages, floating timer, popups and tray icon code. They are compiled when the app starts.
+- `Start-StudyTracker.vbs` starts the app without a console window. If a copy (of any edition) is running, it saves where it was and closes, and the new one goes on from there, so this is also how an update is applied. `Start-HealthReminders.vbs` does the same for shortcuts made before the rename (with `/restart`).
+- `Install-Startup.ps1` adds this folder's edition to startup (and removes the other editions from it). Use `-Uninstall` to remove it.
+- `Install-Edition.ps1` installs or updates an edition in its own folder (see [Editions](#editions)). `edition.txt` says which edition a folder is.
+- `StudyTracker.log` records starts and any errors (a repeated error is written once with a count). Over 1 MB, it moves to `StudyTracker.old.log` at the next start.
 
 ## Sharing the app
 The app has no paths tied to one computer or user: the scripts find their own folder, and `Install-Startup.ps1` uses the Startup folder of whoever runs it. To give it to someone:
-1. Copy only the app files: `HealthReminders.ps1`, `HealthReminders.cs`, `Start-HealthReminders.vbs`, `Install-Startup.ps1`, `README.md` and `config.json`.
-2. **Leave out your own data:** `stats.csv`, `stats.csv.bak`, `timeline.csv`, `timeline.open`, `state.txt`, `note.txt` and `HealthReminders.log`. They hold your study history. The app creates new empty ones on its first start. The `.gitignore` keeps them out of Git.
+1. Copy only the app files: `StudyTracker.ps1`, the `app` and `ui` folders, `Start-StudyTracker.vbs`, `Install-Startup.ps1`, `Install-Edition.ps1`, `README.md`, `config.json` and `edition.txt` (if there is one).
+2. **Leave out your own data:** `stats.csv`, `stats.csv.bak`, `timeline.csv`, `timeline.open`, `state.txt`, `note.txt`, the `import*.txt` files and `StudyTracker.log`. They hold your study history. The app creates new empty ones on its first start. The `.gitignore` keeps them out of Git.
 3. In the copied `config.json`, clear your own `subjects`, `subject` and `exams`, and set `miniTimerX` and `miniTimerY` to `null` (your timer position may be off their screen; the app then falls back to the bottom-right corner anyway).
-4. They put the folder where it will stay, double-click `Start-HealthReminders.vbs` to try it, and run `Install-Startup.ps1` to start it at sign-in.
+4. They put the folder where it will stay, double-click `Start-StudyTracker.vbs` to try it, and run `Install-Startup.ps1` to start it at sign-in.
 
 ## Problems and fixes
-Check `HealthReminders.log` first: starts, stops and errors are written there.
+Check `StudyTracker.log` first (`HealthReminders.log` in an older Lite folder): starts, stops and errors are written there.
 
 | Problem | Likely cause | Fix |
 |---|---|---|
-| Nothing happens when starting it | A copy is already running (only one can run; a second start just exits) | Look for the tray icon (it may be in the hidden-icons area). To restart it, use `Start-HealthReminders.vbs /restart` |
-| Nothing starts and the log says *Could not compile HealthReminders.cs* | `HealthReminders.cs` was changed or damaged, or saved with non-ASCII characters | Restore the file from Git or the original copy |
+| It takes up to 15 seconds to appear | Another copy (or edition) was running and is handing over | Wait; the one you started takes over where the other one was |
+| Nothing starts and the log says *Could not compile the ui\*.cs files* | A file in `ui` was changed or damaged, or saved with non-ASCII characters | Restore the file from Git or the original copy (or run `Install-Edition.ps1` again) |
 | Blocked or deleted by antivirus, or a company PC refuses it | The launcher runs PowerShell hidden with `-ExecutionPolicy Bypass`, which some security tools or policies block | Allow the folder in the antivirus, or ask the PC's admin. On a managed PC it may not be allowed at all |
 | It no longer starts at sign-in | The folder was moved or renamed, so the startup shortcut points to the old place | Run `Install-Startup.ps1` again from the new folder |
 | *Reload config.json* changes nothing and a popup names a setting | A wrong value in `config.json` | Fix the named setting (see *Settings*) and reload again |

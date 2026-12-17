@@ -8,3 +8,13 @@ state.txt
 note.txt
 HealthReminders.log
 HealthReminders.old.log
+StudyTracker.log
+StudyTracker.old.log
+test.log
+*.tmp
+# per-install files (Install-Edition.ps1 and the Lite import)
+edition.txt
+import-from.txt
+import.txt
+import-again.txt
+timeline.before-import.csv
