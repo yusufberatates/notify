@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -23,6 +24,8 @@ public static class NativeHelpers
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr hWnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
     [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)]
     static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
@@ -72,6 +75,24 @@ public static class NativeHelpers
     public static bool IsFullscreenState(int state, bool zoomedWithCaption)
     {
         return (state == 2 || state == 3 || state == 4) && !zoomedWithCaption;
+    }
+
+    // The window in front: "process|title" (Plus: the distracting-app warning). Nothing is stored or sent anywhere.
+    public static string ForegroundApp()
+    {
+        try
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return "";
+            StringBuilder sb = new StringBuilder(512);
+            GetWindowTextW(fg, sb, sb.Capacity);
+            uint pid;
+            GetWindowThreadProcessId(fg, out pid);
+            string proc = "";
+            try { using (System.Diagnostics.Process pr = System.Diagnostics.Process.GetProcessById((int)pid)) { proc = pr.ProcessName; } } catch { }
+            return proc + "|" + sb.ToString();
+        }
+        catch { return ""; }
     }
 
     public static bool FullscreenAppActive()

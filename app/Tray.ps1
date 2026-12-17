@@ -144,6 +144,16 @@ function Build-Tray {
     $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
     $null = $menu.Items.Add((New-MenuItem 'Start a focus block now' { Invoke-UiAction 'focusnow' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Take my break now' { Invoke-UiAction 'breaknow' '' }))
+    if ($script:plus) {
+        $null = $menu.Items.Add((New-MenuItem 'Flow: no fixed end for this block' { Invoke-UiAction 'flownow' '' }))
+        $practiceMenu = New-MenuItem 'Exam practice (current course)' $null
+        foreach ($pm in @(@(60, '1 hour'), @(90, '1 h 30 min'), @(120, '2 hours'), @(150, '2 h 30 min'), @(180, '3 hours'))) {
+            $item = New-MenuItem $pm[1] { param($s, $e) Invoke-UiAction 'practice' ([string]$s.Tag + '|') }
+            $item.Tag = $pm[0]
+            $null = $practiceMenu.DropDownItems.Add($item)
+        }
+        $null = $menu.Items.Add($practiceMenu)
+    }
     $script:waterItem = New-MenuItem 'Drank a glass of water' { Invoke-UiAction 'water' '1' }
     $null = $menu.Items.Add($script:waterItem)
     $null = $menu.Items.Add((New-MenuItem 'Undo last glass' { Invoke-UiAction 'water' '-1' }))
@@ -188,7 +198,10 @@ function Build-Tray {
     $script:miniItem = New-MenuItem 'Floating timer' { Invoke-UiAction 'mini' $(if ([MiniTimer]::IsOpen) { 'hide' } else { 'show' }) }
     $null = $menu.Items.Add($script:miniItem)
     $null = $menu.Items.Add((New-MenuItem 'Courses (time per course)...' { Invoke-UiAction 'courses' '' }))
-    if ($script:plus) { $null = $menu.Items.Add((New-MenuItem 'Plan (exams, today, this week)...' { Invoke-UiAction 'plan' '' })) }
+    if ($script:plus) {
+        $null = $menu.Items.Add((New-MenuItem 'Blocks (goal, what you did, focus)...' { Invoke-UiAction 'blocks' '' }))
+        $null = $menu.Items.Add((New-MenuItem 'Plan (exams, today, this week)...' { Invoke-UiAction 'plan' '' }))
+    }
     $null = $menu.Items.Add((New-MenuItem 'Settings...' { Invoke-UiAction 'settings' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Open stats in Excel (copy)' { Invoke-UiAction 'openstats' '' }))
     $null = $menu.Items.Add((New-MenuItem 'Reload config.json' { Invoke-UiAction 'reload' '' }))

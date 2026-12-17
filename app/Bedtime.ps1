@@ -32,6 +32,7 @@ function Invoke-BedtimeTick([datetime]$now) {
     $b = $script:cfg.bedtime
     if (-not (Test-NightWindow $now)) { Clear-NightPopup; return }
     if (-not (Test-BedtimeOn)) { return }
+    if (Test-PracticeOn) { return }    # exam practice: after it ends
     if ($script:bedSilenced) { return }
     if ($script:bedNext -and $now -lt $script:bedNext) { return }
     $repeat = [double](Get-Opt $b 'repeatMinutes' 0)
@@ -66,6 +67,8 @@ function Test-BedtimeClickValid {
 function Invoke-PopupButton([string]$id) {
     try {
         if ($id.StartsWith('course:')) { Set-Subject $id.Substring(7); Update-Menus; Push-Ui; return '' }   # Plus: focus popup
+        if ($id.StartsWith('rate:') -or $id.StartsWith('done:')) { return (Invoke-BlockButton $id) }       # Plus: break popup
+        if ($id.StartsWith('log:')) { Show-Dashboard -Blocks -Key $id.Substring(4); return '' }
         switch ($id) {
             'water'      { Add-Water 1; return ("{0} {1} today" -f $script:chk, (Get-WaterText)) }
             'snooze'     { Invoke-Snooze; return '' }
@@ -73,6 +76,9 @@ function Invoke-PopupButton([string]$id) {
             'stopnow'    { if (Test-BedtimeClickValid) { Stop-ForTonight }; return '' }
             'notonight'  { if (Test-BedtimeClickValid) { $script:bedSilenced = $true; Push-Ui }; return '' }
             'note'       { Show-Dashboard; [Dashboard]::FocusNote(); return '' }
+            'goal'       { Show-Dashboard -Blocks -FocusGoal; return '' }
+            'allowapp'   { Approve-DistractingApp; Push-Ui; return '' }
+            'breaknow'   { Invoke-BreakNow; Update-Menus; return '' }
             'idleyes'    { $script:idlePending = $null; return '' }
             '~idleyes'   { $script:idlePending = $null; return '' }
             'idleno'     { Convert-IdleToAway; return '' }

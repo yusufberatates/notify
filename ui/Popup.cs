@@ -301,11 +301,34 @@ public class QuietPopup : Form
         if (!string.IsNullOrEmpty(result))
         {
             btn.Tag = null;
+            int oldWidth = btn.Width;
             btn.Text = result;
+            // a longer label pushes the buttons after it on its row to the right
+            int grow = btn.Width - oldWidth;
+            if (grow > 0)
+                foreach (Control c in Controls)
+                    if (c is QuietButton && c != btn && c.Top == btn.Top && c.Left > btn.Left) c.Left += grow;
             btn.ForeColor = p.Break;
             btn.BackColor = BackColor;
             btn.Cursor = Cursors.Default;
             btn.Invalidate();
+            // one answer per group: "rate:4:..." also retires "rate:1:..." to "rate:5:..." (Plus: focus rating, goal)
+            int colon = id.IndexOf(':');
+            if (colon > 0)
+            {
+                string group = id.Substring(0, colon + 1);
+                foreach (Control c in Controls)
+                {
+                    QuietButton other = c as QuietButton;
+                    string oid = other == null ? null : other.Tag as string;
+                    if (oid == null || !oid.StartsWith(group, StringComparison.Ordinal)) continue;
+                    other.Tag = null;
+                    other.ForeColor = p.TextFaint;
+                    other.BackColor = BackColor;
+                    other.Cursor = Cursors.Default;
+                    other.Invalidate();
+                }
+            }
             if (remainingMs < 5000) remainingMs = 5000;
         }
         else Close();
