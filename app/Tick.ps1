@@ -27,7 +27,7 @@ function Invoke-TickCore {
     $script:lastTick = $now
     Update-Day $now
 
-    if ((Test-Away) -and -not $practice) {
+    if ((Test-Away) -and -not $practice -and -not $script:classOn) {   # in class, time away from the laptop is still the class
         if (-not $script:awaySince) { $script:awaySince = $now; Set-Segment 'away' $now }
         $script:idleFrom = $null     # away time is handled as a break, not asked about
         Push-Ui
@@ -39,8 +39,9 @@ function Invoke-TickCore {
         Set-Segment (Get-PhaseKind) $now
     }
 
-    Invoke-Safe 'Idle check-in' { Update-IdleStretch $now }
+    if (-not $script:classOn) { Invoke-Safe 'Idle check-in' { Update-IdleStretch $now } }
     Invoke-Safe 'Bedtime reminder' { Invoke-BedtimeTick $now }
+    if ($script:plus) { Invoke-Safe 'Class schedule' { Invoke-ClassTick $now } }
 
     if ($script:pausedUntil) {
         if ($now -lt $script:pausedUntil) { Push-Ui; return }
@@ -71,7 +72,11 @@ function Invoke-TickCore {
     if ($script:mode -eq 'study') {
         Invoke-StudyTick $now
         Invoke-Safe 'Water reminder' { Invoke-WaterTick $now }
-        if ($script:plus) { Invoke-Safe 'Distraction check' { Invoke-DistractionCheck $now } }
+        if ($script:plus) {
+            Invoke-Safe 'Distraction check' { Invoke-DistractionCheck $now }
+            Invoke-Safe 'Deadline reminder' { Invoke-DeadlineTick $now }
+            Invoke-Safe 'Review reminder' { Invoke-ReviewTick $now }
+        }
     } else { Invoke-IntervalTick $now }
 
     if ($script:statsDirty -and ($now - $script:statsSavedAt).TotalMinutes -ge 2) { Save-Stats }

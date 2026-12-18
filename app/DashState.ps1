@@ -29,6 +29,15 @@ function Get-UpNext {
             $items += ("Focus {0:HH:mm}" -f $script:phaseEnd)
         }
     }
+    if ($script:plus) {
+        # Plus: the class you are in, or the next one in the coming 3 hours
+        if ($script:classOn) { $items = @(("Class ends {0:HH:mm}" -f $script:classOn.End)) }
+        else {
+            $nc = $null
+            foreach ($c in $script:classes) { if (-not $c.Skipped -and $c.Start -gt $now -and $c.Start -lt $now.AddHours(3) -and (-not $nc -or $c.Start -lt $nc.Start)) { $nc = $c } }
+            if ($nc) { $items += ("{0}lass {1:HH:mm}" -f $(if ($nc.Course) { $nc.Course + ' c' } else { 'C' }), $nc.Start) }
+        }
+    }
     $b = $script:cfg.bedtime
     if ((Test-BedtimeOn) -and -not $script:bedSilenced) { $items += ("Wind-down {0}" -f $b.windDownTime) }
     return ($items -join ("   {0}   " -f $script:dot))
@@ -54,6 +63,12 @@ function New-DashState([switch]$Full) {
             elseif ($script:bedSilenced -and $script:pausedUntil -eq (Get-NextDayStart $now)) { $st.Title = 'Paused for the night'; $st.SubText = 'good night' }
             else { $st.Title = 'Paused'; $st.SubText = "until {0:HH:mm}" -f $script:pausedUntil }
         }
+        if ($script:classOn) {
+            $st.Title = if ($script:classOn.Course) { "In class - $($script:classOn.Course)" } else { 'In class' }
+            $st.SubText = "until {0:HH:mm} {1} counted apart" -f $script:classOn.End, $script:dot
+        } elseif ($script:classHold -and $script:pausedUntil -eq [DateTime]::MaxValue) {
+            $st.Title = 'Class over'; $st.SubText = 'review now, or go on'
+        }
     } elseif ($script:awaySince) {
         $st.Phase = 'away'; $st.PhaseStart = $script:awaySince; $st.PhaseEnd = $now
         $st.Title = 'Away'; $st.SubText = 'counts as a break'
@@ -74,6 +89,9 @@ function New-DashState([switch]$Full) {
                 $st.BlocksPerSet = 0
             } elseif ($script:blockMode -eq 'practice') {
                 $st.Title = 'Exam practice'; $st.SubText = "left {0} ends at {1:HH:mm}" -f $script:dot, $script:phaseEnd
+                $st.BlocksPerSet = 0
+            } elseif ($script:blockMode -eq 'review') {
+                $st.Title = 'Lecture review'; $st.SubText = "left {0} break at {1:HH:mm}" -f $script:dot, $script:phaseEnd
                 $st.BlocksPerSet = 0
             }
             if ($script:subject) { $st.Title += " - " + $script:subject }
@@ -120,7 +138,7 @@ function New-DashState([switch]$Full) {
     $st.ExamNames = [string[]]@($exams | ForEach-Object { $_.Name })
     $st.ExamDates = [datetime[]]@($exams | ForEach-Object { $_.Date })
     $st.NoteText = [string]$script:noteText
-    if ($script:plus) { Add-BlockFields $st ([bool]$Full) }
+    if ($script:plus) { Add-BlockFields $st ([bool]$Full); Add-SemesterFields $st }
 
     if ($Full) {
         $st.Full = $true
@@ -169,11 +187,12 @@ function Push-Ui {
     if ($mini) { [MiniTimer]::Push($st) }
 }
 
-function Show-Dashboard([switch]$Settings, [switch]$Courses, [switch]$Plan, [switch]$Blocks, [switch]$FocusGoal, [string]$Key = '') {
+function Show-Dashboard([switch]$Settings, [switch]$Courses, [switch]$Plan, [switch]$Blocks, [switch]$FocusGoal, [string]$Key = '', [switch]$Semester) {
     $st = New-DashState -Full
     if ($Settings) { [Dashboard]::OpenSettings($st) }
     elseif ($Courses) { [Dashboard]::OpenCourses($st) }
     elseif ($Plan -and $script:plus) { [Dashboard]::OpenPlan($st) }
     elseif ($Blocks -and $script:plus) { [Dashboard]::OpenBlocks($st, $Key, [bool]$FocusGoal) }
+    elseif ($Semester -and $script:plus) { [Dashboard]::OpenSemester($st) }
     else { [Dashboard]::Open($st) }
 }

@@ -221,8 +221,8 @@ public class MiniTimer : Form
         Color lc = c;
         if (App.Plus && st.Phase == "focus" && !string.IsNullOrEmpty(st.Subject))
         {
-            string what = st.BlockMode == "flow" ? "  flow" : (st.BlockMode == "practice" ? "  practice"
-                : (st.BlocksPerSet > 0 ? "  " + st.BlockIndex.ToString(CultureInfo.InvariantCulture) + "/" + st.BlocksPerSet.ToString(CultureInfo.InvariantCulture) : ""));
+            string what = st.BlockMode == "flow" ? "  flow" : (st.BlockMode == "practice" ? "  practice" : (st.BlockMode == "review" ? "  review"
+                : (st.BlocksPerSet > 0 ? "  " + st.BlockIndex.ToString(CultureInfo.InvariantCulture) + "/" + st.BlocksPerSet.ToString(CultureInfo.InvariantCulture) : "")));
             label = st.Subject + what;
             lc = DashPainter.CourseColor(p, st.Subjects, st.Subject);
         }
