@@ -22,7 +22,7 @@ function Start-Focus([bool]$announce) {
         elseif ([bool](Get-Opt $script:preset 'flow' $false)) { $script:blockMode = 'flow' }
     }
     $script:nextBlockMode = ''
-    if ($script:blockMode -ne 'practice') { $script:practiceMin = 0 }
+    if ($script:blockMode -ne 'practice' -and $script:blockMode -ne 'review') { $script:practiceMin = 0 }
     $script:phase = 'focus'
     $script:phaseStart = $now
     $script:phaseEnd = $now.AddMinutes((Get-FocusLength))
@@ -38,6 +38,12 @@ function Start-Focus([bool]$announce) {
         if ($script:subject) { $title += " - " + $script:subject }
         $body = "No popups until {0:HH:mm}. Work like in the exam: timed, closed book, phone away.`nAfterwards: a break, and Log it to note the questions you did." -f $script:phaseEnd
         Send-Note $title $body 'focus' 20
+        return
+    }
+    if ($script:blockMode -eq 'review') {
+        $title = "Review - {0} min" -f $script:practiceMin
+        if ($script:subject) { $title += " - " + $script:subject }
+        Send-Note $title "Go over the lecture notes: the main ideas in your own words, and what is still unclear." 'focus' 20
         return
     }
     if ($script:blockMode -eq 'flow') { $title = 'Flow block - no fixed end' }
@@ -68,7 +74,7 @@ function Start-Break([bool]$natural) {
     $every = [int](Get-Opt $script:preset 'longBreakEvery' 0)
     $isLong = ($mode -eq '' -and $every -gt 0 -and ($script:cycle % $every) -eq 0 -and $script:blockCounted)
     # flow: about 1/5 of the focus time; exam practice: about 1/6 of its length
-    if ($mode -eq 'flow') { $len = [double][Math]::Max(5, [Math]::Min(30, [Math]::Round($worked / 5))) }
+    if ($mode -eq 'flow' -or $mode -eq 'review') { $len = [double][Math]::Max(5, [Math]::Min(30, [Math]::Round($worked / 5))) }
     elseif ($mode -eq 'practice') { $len = [double][Math]::Max(10, [Math]::Min(30, [Math]::Round($script:practiceMin / 6))); $script:practiceEndedAt = $now }
     elseif ($isLong) { $len = [double]$script:preset.longBreakMinutes }
     else { $len = [double]$script:preset.breakMinutes }

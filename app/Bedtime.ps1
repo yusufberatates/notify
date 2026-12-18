@@ -69,6 +69,10 @@ function Invoke-PopupButton([string]$id) {
         if ($id.StartsWith('course:')) { Set-Subject $id.Substring(7); Update-Menus; Push-Ui; return '' }   # Plus: focus popup
         if ($id.StartsWith('rate:') -or $id.StartsWith('done:')) { return (Invoke-BlockButton $id) }       # Plus: break popup
         if ($id.StartsWith('log:')) { Show-Dashboard -Blocks -Key $id.Substring(4); return '' }
+        if ($id.StartsWith('noclass:') -or $id.StartsWith('classrev') -or $id.StartsWith('~classrev')) { return (Invoke-ClassButton $id) }   # Plus: classes
+        if ($id.StartsWith('dldone:')) { Set-DeadlineDone $id.Substring(7); Push-Ui; return ("{0} Done" -f $script:chk) }
+        if ($id.StartsWith('revdone:')) { Set-ReviewDone $id.Substring(8); Push-Ui; return ("{0} Reviewed" -f $script:chk) }
+        if ($id -eq 'opensemester') { Show-Dashboard -Semester; return '' }
         switch ($id) {
             'water'      { Add-Water 1; return ("{0} {1} today" -f $script:chk, (Get-WaterText)) }
             'snooze'     { Invoke-Snooze; return '' }

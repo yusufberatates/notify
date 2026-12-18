@@ -6,6 +6,10 @@ timeline.csv
 timeline.open
 state.txt
 note.txt
+blocks.csv
+deadlines.csv
+reviews.csv
+classes.csv
 HealthReminders.log
 HealthReminders.old.log
 StudyTracker.log

@@ -217,6 +217,8 @@ public partial class DashPainter
         return l > 0.62 ? Color.FromArgb(26, 26, 32) : Color.White;
     }
 
+    Dictionary<string, double[]> monthClasses;   // Plus: class time of the month shown, per course and day
+
     void DrawCourses()
     {
         DateTime month = ShownMonth();
@@ -253,6 +255,7 @@ public partial class DashPainter
             : "No study time recorded in " + month.ToString("MMMM", Inv);
         Txt(sum, fSmall, p.TextDim, R(420, 64, 536, 30), RT);
 
+        monthClasses = App.Plus ? MonthClasses(month, nd) : null;
         DrawCourseTable(month, rows, total, current);
         DrawCourseDay(day, pieces, rows);
         DrawCourseGrid(month, nd, rows, dayTotals, total, day);
@@ -326,6 +329,34 @@ public partial class DashPainter
         if (warn.Count > 0) Gfx.Fill(g, p.Nudge, new RectangleF(wr.X, wr.Y + X(5), X(8), X(8)), X(4));
         Txt(wt, fTiny, warn.Count > 0 ? p.Nudge : p.TextFaint, warn.Count > 0 ? new RectangleF(wr.X + X(14), wr.Y, wr.Width - X(14), wr.Height) : wr, L);
         if (warn.Count > 0) AddTip(wr, "Not studied this month" + (current ? ", or not for 7+ days" : "") + ":\n" + string.Join("\n", warn.ToArray()));
+
+        // Plus: the next deadline, on the right of the same line
+        if (App.Plus && St.Deadlines != null)
+        {
+            DeadlineInfo next = null;
+            int open = 0;
+            foreach (DeadlineInfo d in St.Deadlines)
+            {
+                if (d.IsDone || d.Due.Date < TodayDate) continue;
+                open++;
+                if (next == null || d.Due < next.Due) next = d;
+            }
+            if (next != null)
+            {
+                float used = Gfx.Measure(g, wt, fTiny).Width + X(warn.Count > 0 ? 14 : 0);
+                string nt = "Next due: " + (next.Course.Length > 0 ? next.Course + " " : "") + next.Title + MidDot + DueText(next, TodayDate);
+                RectangleF nr = new RectangleF(wr.X + used + X(24), wr.Y, wr.Right - (wr.X + used + X(24)), wr.Height);
+                float rowsEnd = 162 + Math.Min(rows.Count, 8) * 30;
+                if (rowsEnd <= 386 && nr.Width < X(260)) nr = R(40, 388, 528, 18);   // a line of its own
+                if (nr.Width > X(120))
+                {
+                    int days = (int)Math.Round((next.Due.Date - TodayDate).TotalDays);
+                    Txt(nt, fTiny, days <= 2 ? p.Nudge : p.TextDim, nr, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                    AddTip(nr, Plural(open, "open deadline") + "; the next one:\n" + (next.Course.Length > 0 ? next.Course + ": " : "") + next.Title
+                        + "\nDue " + next.Due.ToString(next.HasTime ? "dddd d MMMM HH:mm" : "dddd d MMMM", Inv) + "\n(Semester page)");
+                }
+            }
+        }
     }
 
     // Columns of the course table: Plus has an ACTIVE column, so the bar is shorter.
@@ -376,6 +407,13 @@ public partial class DashPainter
         if (r.Last != DateTime.MinValue) tip += string.Format(Inv, "\nLast studied: {0:ddd d MMM}", r.Last);
         if (App.Plus && act + pas >= 1)
             tip += "\nActive work: " + Dur(act) + ", passive: " + Dur(pas) + (unl >= 1 ? ", not logged: " + Dur(unl) : "");
+        double[] cmon;
+        if (App.Plus && monthClasses != null && monthClasses.TryGetValue(r.Name, out cmon))
+        {
+            double cs = 0;
+            foreach (double v in cmon) cs += v;
+            if (cs >= 1) tip += "\nClasses: " + Dur(cs) + " (not counted as study time)";
+        }
         if (r.Name.Length > 0) tip += r.Listed ? "\nClick to rename or merge it" : "\nNot in your course list: click to merge it into a course or add it";
         AddTip(rowR, tip);
     }
@@ -411,6 +449,36 @@ public partial class DashPainter
         Txt(sub, fSmall, p.TextDim, R(x0 + 16, 142, w - 32, 18), L);
 
         float y = 170, bottom = y0 + h - 30;
+        // Plus: the classes of the day (counted apart), on a line above "Not studied"
+        List<ClassInfo> dayClasses = new List<ClassInfo>();
+        if (App.Plus && St.Classes != null)
+        {
+            DateTime clock = St.Clock();
+            foreach (ClassInfo c in St.Classes) if (!c.Skipped && c.Start.Date == day && c.Start <= clock) dayClasses.Add(c);
+        }
+        if (dayClasses.Count > 0)
+        {
+            bottom -= 22;
+            Dictionary<string, double> cper = new Dictionary<string, double>();
+            List<string> cnames = new List<string>(), ctips = new List<string>();
+            double call = 0;
+            foreach (ClassInfo c in dayClasses)
+            {
+                string k = c.Course.Length > 0 ? c.Course : "Class";
+                if (!cper.ContainsKey(k)) { cper[k] = 0; cnames.Add(k); }
+                double cmin = Math.Max(0, ((c.End > St.Clock() ? St.Clock() : c.End) - c.Start).TotalMinutes);
+                cper[k] += cmin;
+                call += cmin;
+                ctips.Add(k + "  " + c.Start.ToString("HH:mm", Inv) + " " + ND + " " + c.End.ToString("HH:mm", Inv) + (c.Where.Length > 0 ? "  " + c.Where : ""));
+            }
+            List<string> parts = new List<string>();
+            foreach (string k in cnames) parts.Add(k + " " + Dur(cper[k]));
+            RectangleF clr = R(x0 + 16, y0 + h - 50, w - 32, 18);
+            Gfx.Fill(g, SegColor("class"), new RectangleF(clr.X, clr.Y + X(5), X(8), X(8)), X(2));
+            string ctext = cnames.Count == 1 ? "Class: " + parts[0] : "Classes " + Dur(call) + ": " + string.Join(", ", parts.ToArray());
+            Txt(ctext, fTiny, p.TextDim, new RectangleF(clr.X + X(14), clr.Y, clr.Width - X(14), clr.Height), L);
+            AddTip(clr, "Classes on " + day.ToString("ddd d MMM", Inv) + " (not counted as study time):\n" + string.Join("\n", ctips.ToArray()));
+        }
         for (int k = 0; k < names.Count; k++)
         {
             string n = names[k];
@@ -529,6 +597,7 @@ public partial class DashPainter
             gr.Add(other);
         }
 
+        Dictionary<string, double[]> cls = MonthClasses(month, nd);   // Plus: class time per course and day
         float lx = 40, gx = 150, tw = 62;
         float gw = (x0 + w - 16 - tw - 6) - gx;
         float cw = gw / nd;
@@ -563,22 +632,38 @@ public partial class DashPainter
             Color col = SubjectColor(r.Name);
             using (SolidBrush b = new SolidBrush(col)) { g.FillEllipse(b, X(lx), X(y + 7), X(7), X(7)); }
             Txt(CourseName(r.Name), fSmall, r.Min >= 1 ? p.Text : p.TextDim, R(lx + 12, y, gx - lx - 16, rh), L);
+            double[] cm = null;
+            if (App.Plus) cls.TryGetValue(r.Name, out cm);
             for (int i = 0; i < nd; i++)
             {
                 DateTime d = month.AddDays(i);
-                if (d > today) continue;
                 RectangleF cell = R(gx + i * cw + 1.5f, y + 1, cw - 3, rh - 2);
+                bool open = false;
+                string due = App.Plus ? DueTip(r.Name, d, out open) : null;
+                if (d > today)
+                {
+                    if (due == null) continue;
+                    Gfx.Fill(g, Theme.Blend(p.Surface, open ? p.Nudge : p.Break, 0.16), cell, X(3));
+                    DueFlag(cell, open);
+                    AddTip(cell, due);
+                    continue;
+                }
                 double m = r.PerDay[i];
+                double cmin = cm == null ? 0 : cm[i];
+                string extra = (cmin >= 1 ? "\nClass: " + Dur(cmin) + " (apart from study time)" : "") + (due != null ? "\n" + due : "");
                 if (m < 1)
                 {
                     Gfx.Fill(g, Theme.Blend(p.Surface, p.Track, 0.6), cell, X(3));
+                    if (due != null) DueFlag(cell, open);
+                    if (extra.Length > 0) AddTip(cell, string.Format(Inv, "{0}, {1:ddd d MMM}: no study time", CourseName(r.Name), d) + extra);
                     continue;
                 }
                 Color c = Theme.Blend(p.Track, col, 0.35 + 0.65 * Math.Min(1, m / 120));
                 Gfx.Fill(g, c, cell, X(3));
                 string t = (m / 60).ToString("0.0", Inv);
                 if (m >= 6 && Gfx.Measure(g, t, fTiny).Width <= cell.Width - X(1)) Txt(t, fTiny, OnColor(c), cell, C);
-                AddTip(cell, string.Format(Inv, "{0}, {1:ddd d MMM}: {2} ({3})", CourseName(r.Name), d, Dur(m), Plural(r.PiecesPerDay[i], "session")));
+                if (due != null) DueFlag(cell, open);
+                AddTip(cell, string.Format(Inv, "{0}, {1:ddd d MMM}: {2} ({3})", CourseName(r.Name), d, Dur(m), Plural(r.PiecesPerDay[i], "session")) + extra);
             }
             Txt(r.Min >= 1 ? Dur(r.Min) : "-", fSmall, r.Min >= 1 ? p.Text : p.TextFaint, R(x0 + w - 16 - tw, y, tw, rh), RT);
         }
@@ -601,6 +686,48 @@ public partial class DashPainter
             int i = (sel - month).Days;
             Gfx.Stroke(g, p.Focus, R(gx + i * cw, hy - 2, cw, totalY + rh - hy + 2), X(5), X(1.5f));
         }
+    }
+
+    // Plus: class minutes per course for each day of the month (classes you said you were not in don't count).
+    Dictionary<string, double[]> MonthClasses(DateTime month, int nd)
+    {
+        Dictionary<string, double[]> per = new Dictionary<string, double[]>();
+        if (!App.Plus || St.Classes == null) return per;
+        DateTime end = month.AddDays(nd), clock = St.Clock();
+        foreach (ClassInfo c in St.Classes)
+        {
+            if (c.Skipped || c.Start < month || c.Start >= end || c.Start > clock) continue;
+            double[] a;
+            if (!per.TryGetValue(c.Course ?? "", out a)) { a = new double[nd]; per[c.Course ?? ""] = a; }
+            DateTime e = c.End > clock ? clock : c.End;
+            a[(c.Start.Date - month).Days] += Math.Max(0, (e - c.Start).TotalMinutes);
+        }
+        return per;
+    }
+
+    // Plus: the deadlines of a course due on a day, as tooltip lines (null if none); open = one is not done.
+    string DueTip(string course, DateTime day, out bool open)
+    {
+        open = false;
+        if (string.IsNullOrEmpty(course) || St.Deadlines == null) return null;
+        List<string> lines = null;
+        foreach (DeadlineInfo d in St.Deadlines)
+        {
+            if (d.Course != course || d.Due.Date != day) continue;
+            if (lines == null) lines = new List<string>();
+            lines.Add((d.IsDone ? Check + " " : "Due: ") + d.Title + (d.HasTime ? " (" + d.Due.ToString("HH:mm", Inv) + ")" : ""));
+            if (!d.IsDone) open = true;
+        }
+        if (lines == null) return null;
+        return string.Join("\n", lines.ToArray());
+    }
+
+    // A small corner flag on a day with a deadline (orange: open, green: done).
+    void DueFlag(RectangleF cell, bool open)
+    {
+        float s = Math.Min(cell.Height * 0.5f, X(9));
+        PointF[] tri = { new PointF(cell.Right - s, cell.Y), new PointF(cell.Right, cell.Y), new PointF(cell.Right, cell.Y + s) };
+        using (SolidBrush b = new SolidBrush(open ? p.Nudge : p.Break)) { g.FillPolygon(b, tri); }
     }
 
     string DayBreakdown(DateTime d, int i, List<CourseRow> rows, double dayTotal)

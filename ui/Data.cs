@@ -41,6 +41,37 @@ public class BlockInfo
     public Dictionary<string, double> PerCourse;   // focus minutes per course in it (BlockList fills it in)
 }
 
+// Plus: a deadline (problem set, lab report, project) of a course.
+public class DeadlineInfo
+{
+    public string Id = "", Course = "", Title = "";
+    public DateTime Due;                 // the day (and time, if it has one)
+    public bool HasTime;
+    public DateTime Done = DateTime.MinValue;   // MinValue = not done
+    public string Reminded = "";         // "2d" or "day": the reminders already shown
+    public bool IsDone { get { return Done != DateTime.MinValue; } }
+}
+
+// Plus: a topic to review on day 1, 3, 7 and 21 after studying it.
+public class ReviewInfo
+{
+    public string Id = "", Course = "", Topic = "";
+    public DateTime Studied;             // the study day it was learned
+    public int[] Days = new int[0];      // the review days (1, 3, 7, 21)
+    public bool[] Done = new bool[0];    // which of them are done
+    public int NextIndex { get { for (int i = 0; i < Done.Length; i++) if (!Done[i]) return i; return -1; } }
+    public DateTime NextDue { get { int i = NextIndex; return i < 0 ? DateTime.MaxValue : Studied.AddDays(Days[i]); } }
+}
+
+// Plus: one class (lecture, lab, tutorial) from an imported calendar.
+public class ClassInfo
+{
+    public string Id = "", Course = "", Title = "", Where = "";
+    public DateTime Start, End;
+    public bool Skipped;                 // "I'm not in class": not counted
+    public double Minutes { get { return Skipped ? 0 : (End - Start).TotalMinutes; } }
+}
+
 public class DayStat
 {
     public DateTime Date;
@@ -98,6 +129,17 @@ public class DashState
     public string BlockMode = "";         // "" | "flow" (no fixed end) | "practice" (exam practice, no popups)
     public bool DistractWarn = true;      // nudge when a distracting app is in front during focus
 
+    // Plus: the semester, deadlines, spaced reviews and classes (Semester page)
+    public string SemesterName = "";
+    public DateTime SemesterStart = DateTime.Today, SemesterEnd = DateTime.Today;
+    public string[] ArchivedCourses = new string[0], ArchivedTerms = new string[0];
+    public List<DeadlineInfo> Deadlines = new List<DeadlineInfo>();
+    public List<ReviewInfo> Reviews = new List<ReviewInfo>();
+    public List<ClassInfo> Classes = new List<ClassInfo>();
+    public string ClassNow = "";          // the course of the class you are in ("" = none)
+    public DateTime ClassEnd;
+    public bool ClassReview = true;       // the review prompt after a class
+
     static CultureInfo Inv { get { return CultureInfo.InvariantCulture; } }
 
     public DateTime Clock() { return LiveClock ? DateTime.Now : Now; }
@@ -134,10 +176,10 @@ public class DashState
     {
         switch (Phase)
         {
-            case "focus": return BlockMode == "flow" ? "FLOW" : (BlockMode == "practice" ? "EXAM PRACTICE" : "FOCUS");
+            case "focus": return BlockMode == "flow" ? "FLOW" : (BlockMode == "practice" ? "EXAM PRACTICE" : (BlockMode == "review" ? "REVIEW" : "FOCUS"));
             case "break": return "BREAK";
             case "longbreak": return "LONG BREAK";
-            case "paused": return "PAUSED";
+            case "paused": return ClassNow.Length > 0 ? "IN CLASS" : "PAUSED";
             case "away": return "AWAY";
             case "off": return "OFF HOURS";
             case "intervals": return "NEXT REMINDER";
