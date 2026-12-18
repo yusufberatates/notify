@@ -285,7 +285,7 @@ function Test-PracticeOn { return ($script:blockMode -eq 'practice' -and $script
 
 # How long the block runs: exam practice its time, flow up to 4 hours, otherwise the cycle's focus time.
 function Get-FocusLength {
-    if ($script:blockMode -eq 'practice' -and $script:practiceMin -gt 0) { return [double]$script:practiceMin }
+    if (($script:blockMode -eq 'practice' -or $script:blockMode -eq 'review') -and $script:practiceMin -gt 0) { return [double]$script:practiceMin }
     if ($script:blockMode -eq 'flow') { return 240.0 }
     return [double]$script:preset.focusMinutes
 }
@@ -298,7 +298,7 @@ function Get-BlockCountMin {
 
 # Stand-up reminders of the block: none in exam practice, every 30 minutes in flow.
 function Get-NudgeMinutes {
-    if ($script:blockMode -eq 'practice') { return @() }
+    if ($script:blockMode -eq 'practice' -or $script:blockMode -eq 'review') { return @() }
     if ($script:blockMode -eq 'flow') {
         if ([bool](Get-Opt $script:preset 'flow' $false)) { return @($script:preset.nudgeAtMinutes) }
         return @(30, 60, 90, 120, 150, 180, 210)

@@ -200,6 +200,7 @@ function Build-Tray {
     $null = $menu.Items.Add((New-MenuItem 'Courses (time per course)...' { Invoke-UiAction 'courses' '' }))
     if ($script:plus) {
         $null = $menu.Items.Add((New-MenuItem 'Blocks (goal, what you did, focus)...' { Invoke-UiAction 'blocks' '' }))
+        $null = $menu.Items.Add((New-MenuItem 'Semester (deadlines, reviews, classes)...' { Invoke-UiAction 'semester' '' }))
         $null = $menu.Items.Add((New-MenuItem 'Plan (exams, today, this week)...' { Invoke-UiAction 'plan' '' }))
     }
     $null = $menu.Items.Add((New-MenuItem 'Settings...' { Invoke-UiAction 'settings' '' }))

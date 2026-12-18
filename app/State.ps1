@@ -37,6 +37,8 @@ function Get-StateText {
         "waterNext=$(Format-StateTime $script:waterNext)"
         "blockMode=$($script:blockMode)"
         "practiceMin=$([int]$script:practiceMin)"
+        "reviewShown=$($script:reviewShownDay)"
+        "classAsked=$(@($script:classAsked.Keys | Sort-Object) -join ',')"
     ) -join "`r`n")
 }
 
@@ -73,6 +75,8 @@ function Restore-AppState {
         $script:bedNext = ConvertFrom-StateTime $h['bedNext']
         $script:waterNext = ConvertFrom-StateTime $h['waterNext']
     }
+    $script:reviewShownDay = [string]$h['reviewShown']   # (a study day: compared with today when used)
+    if ($sameDay -and $h['classAsked']) { foreach ($id in $h['classAsked'].Split(',')) { if ($id) { $script:classAsked[$id] = $true } } }
 
     $until = if ($h['pausedUntil'] -eq 'max') { [DateTime]::MaxValue } else { ConvertFrom-StateTime $h['pausedUntil'] }
     if ($until -and $until -gt $now) {
@@ -105,8 +109,8 @@ function Restore-AppState {
     # Plus: a flow block or an exam practice goes on as one
     $script:blockMode = ''
     $script:practiceMin = [int](ConvertTo-Number $h['practiceMin'])
-    if ($script:plus -and $phase -eq 'focus' -and @('flow', 'practice') -contains $h['blockMode']) { $script:blockMode = $h['blockMode'] }
-    if ($script:blockMode -eq 'practice' -and $script:practiceMin -le 0) { $script:blockMode = '' }
+    if ($script:plus -and $phase -eq 'focus' -and @('flow', 'practice', 'review') -contains $h['blockMode']) { $script:blockMode = $h['blockMode'] }
+    if (($script:blockMode -eq 'practice' -or $script:blockMode -eq 'review') -and $script:practiceMin -le 0) { $script:blockMode = '' }
     $script:nudgesDone = @{}
     foreach ($k in ([string]$h['nudges']).Split(',')) { if ($k) { $script:nudgesDone[$k] = $true } }
     if (-not $script:waterNext) { Reset-WaterReminder $now }

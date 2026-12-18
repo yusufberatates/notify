@@ -100,7 +100,7 @@ function Restore-OpenSegment {
         if ($f.Length -ge 3) {
             $s = [datetime]::ParseExact($f[1], 's', $script:inv)
             $e = [datetime]::ParseExact($f[2], 's', $script:inv)
-            $subject = if ($f.Length -ge 4 -and $f[0] -eq 'focus') { $f[3] } else { '' }
+            $subject = if ($f.Length -ge 4 -and ($f[0] -eq 'focus' -or $f[0] -eq 'class')) { $f[3] } else { '' }
             if (($e - $s).TotalSeconds -ge 60) { Add-TimelineLine (Get-DayKey $s) $s $e $f[0] $subject }
             $script:restoredOpenEnd = $e
         }
@@ -116,7 +116,7 @@ function Stop-Timeline {
 function Close-Segment([datetime]$at) {
     if ($script:segKind -and $script:segStart -and ($at - $script:segStart).TotalSeconds -ge 60) {
         $day = Get-DayKey $script:segStart
-        $subject = if ($script:segKind -eq 'focus') { [string]$script:segSubject } else { '' }
+        $subject = if ($script:segKind -eq 'focus' -or $script:segKind -eq 'class') { [string]$script:segSubject } else { '' }   # (a class: its course)
         Add-TimelineLine $day $script:segStart $at $script:segKind $subject
         if ($day -eq $script:today.Date) { $script:todaySegments.Add([pscustomobject]@{ Start = $script:segStart; End = $at; Kind = $script:segKind; Subject = $subject }) }
         Add-SegmentStats $day $script:segStart $at $script:segKind $subject
@@ -137,11 +137,12 @@ function Set-Segment([string]$kind, $at = $null, [switch]$Split) {
     Close-Segment $at
     $script:segKind = $kind
     $script:segStart = $start
-    $script:segSubject = if ($kind -eq 'focus') { [string]$script:subject } else { '' }
+    $script:segSubject = if ($kind -eq 'focus') { [string]$script:subject } elseif ($kind -eq 'class' -and $script:classOn) { [string]$script:classOn.Course } else { '' }
     Save-OpenSegment -Force
 }
 
 function Get-PhaseKind {
+    if ($script:classOn -and $script:pausedUntil) { return 'class' }
     if ($script:pausedUntil) { return 'paused' }
     if ($script:inactive) { return 'off' }
     if ($script:mode -eq 'study' -and $script:phase -eq 'break') { return 'break' }
