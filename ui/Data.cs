@@ -1,0 +1,137 @@
+// Data passed from PowerShell to the windows.
+// Part of Study Tracker (compiled at startup with Add-Type, all files in ui\ together).
+// Keep this file ASCII-only: Windows PowerShell 5.1 may read it with the ANSI code page.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+// ============================================================ data passed from PowerShell
+
+public class Segment
+{
+    public DateTime Start, End;
+    public string Kind, Subject = "";
+    public Segment(DateTime start, DateTime end, string kind) { Start = start; End = end; Kind = kind; }
+    public Segment(DateTime start, DateTime end, string kind, string subject) { Start = start; End = end; Kind = kind; Subject = subject ?? ""; }
+}
+
+// A piece of focus time from the timeline, for the Courses view (Day = the study day it counts for).
+public class StudySession
+{
+    public DateTime Day, Start, End;
+    public string Subject = "";
+    public StudySession(DateTime day, DateTime start, DateTime end, string subject) { Day = day.Date; Start = start; End = end; Subject = subject ?? ""; }
+}
+
+public class DayStat
+{
+    public DateTime Date;
+    public double FocusMin;
+    public int Blocks, Water;
+    public string[] SubjectNames = new string[0];     // focus minutes per subject from the timeline ("" = no subject)
+    public double[] SubjectMinutes = new double[0];
+    public DateTime StoppedAt = DateTime.MinValue;    // end of the day's last focus or break
+    public DayStat(DateTime date, double focusMin, int blocks, int water) { Date = date; FocusMin = focusMin; Blocks = blocks; Water = water; }
+    public bool Active { get { return Blocks > 0 || FocusMin >= 25; } }
+}
+
+public class DashState
+{
+    public string Phase = "focus";   // focus | break | longbreak | paused | away | off | intervals
+    public string Title = "", SubText = "", DateText = "", UpNext = "";
+    public DateTime PhaseStart = DateTime.Now, PhaseEnd = DateTime.Now, Now = DateTime.Now, DayStart = DateTime.Today;
+    public bool LiveClock = true;
+    public int BlockIndex, BlocksPerSet;
+    public string PresetKey = "", PresetShort = "";
+    public string[] PresetKeys = new string[0], PresetShorts = new string[0];
+    public int FocusMinutesPerBlock = 50;
+    public double TodayFocusMin, FocusGoalMin = 300, WeeklyGoalMin = 1500;
+    public int TodayBlocks, Water, WaterGoal = 12, GlassMl = 250, AwayBreakMin = 5, BedRepeatMin = 30;
+    public string[] Subjects = new string[0];
+    public string[] OldSubjects = new string[0];   // names in the last 7 days of the timeline that are not in Subjects
+    public string Subject = "", NoteText = "";
+    public string[] ExamNames = new string[0];
+    public DateTime[] ExamDates = new DateTime[0];
+    public bool BedtimeOn, MiniShow = true, CanExtend, Full;
+    public string BedtimeTime = "22:30", ThemeMode = "auto";
+    public List<Segment> Segments = new List<Segment>();
+    public List<DateTime> WaterTimes = new List<DateTime>();
+    public List<DayStat> History = new List<DayStat>();   // oldest first, today last
+    public List<StudySession> Sessions = new List<StudySession>();   // all focus time in the timeline, the running piece included
+
+    // Plus: course settings (same order as Subjects), all exams (past ones too) and planning settings
+    public double[] CourseWeeklyMin = new double[0];      // 0 = no weekly target
+    public string[] CoursePresets = new string[0];        // "" = the default cycle
+    public string DefaultPreset = "";
+    public string[] PlanExamNames = new string[0], PlanExamCourses = new string[0];
+    public DateTime[] PlanExamDates = new DateTime[0];
+    public double[] PlanExamTargetMin = new double[0];
+    public bool[] PlanExamCourseSet = new bool[0], PlanExamTargetSet = new bool[0];
+    public double ExamDefaultMin = 900;
+    public int ExamPrepDays = 28;
+    public bool AskCourse = true, HasImportSource;
+
+    static CultureInfo Inv { get { return CultureInfo.InvariantCulture; } }
+
+    public DateTime Clock() { return LiveClock ? DateTime.Now : Now; }
+
+    public double RemainingFraction(DateTime now)
+    {
+        double total = (PhaseEnd - PhaseStart).TotalSeconds;
+        if (total <= 0) return 0;
+        return Math.Max(0, Math.Min(1, (PhaseEnd - now).TotalSeconds / total));
+    }
+
+    public string TimeText(DateTime now)
+    {
+        if (Phase == "away") return Fmt(now - PhaseStart);
+        if (PhaseEnd <= PhaseStart && (Phase == "paused" || Phase == "off")) return "--:--";
+        TimeSpan r = PhaseEnd - now;
+        if (r < TimeSpan.Zero) r = TimeSpan.Zero;
+        return Fmt(r);
+    }
+
+    static string Fmt(TimeSpan t)
+    {
+        int total = (int)Math.Ceiling(Math.Max(0, t.TotalSeconds));
+        int h = total / 3600, m = (total % 3600) / 60, s = total % 60;
+        if (h > 0) return string.Format(Inv, "{0}:{1:00}:{2:00}", h, m, s);
+        return string.Format(Inv, "{0:00}:{1:00}", m, s);
+    }
+
+    public string PhaseLabel()
+    {
+        switch (Phase)
+        {
+            case "focus": return "FOCUS";
+            case "break": return "BREAK";
+            case "longbreak": return "LONG BREAK";
+            case "paused": return "PAUSED";
+            case "away": return "AWAY";
+            case "off": return "OFF HOURS";
+            case "intervals": return "NEXT REMINDER";
+            default: return (Phase ?? "").ToUpperInvariant();
+        }
+    }
+
+    public string ShortLabel()
+    {
+        string l = PhaseLabel();
+        if (Phase == "focus" && BlocksPerSet > 0) l += "  " + BlockIndex.ToString(Inv) + "/" + BlocksPerSet.ToString(Inv);
+        return l;
+    }
+
+    public static string Dur(double minutes)
+    {
+        int m = (int)Math.Round(Math.Max(0, minutes));
+        if (m < 60) return m.ToString(Inv) + "m";
+        int h = m / 60, r = m % 60;
+        if (r == 0) return h.ToString(Inv) + "h";
+        return string.Format(Inv, "{0}h {1:00}m", h, r);
+    }
+}
