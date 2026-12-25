@@ -22,6 +22,8 @@ public class Dashboard : Form
     readonly ContextMenuStrip subjectMenu = new ContextMenuStrip();
     readonly Font boxFont = new Font("Segoe UI", 10f);
     readonly TextBox noteBox, subjectBox, examNameBox, examDateBox;
+    readonly TextBox blockGoalBox, blockCountBox, blockNoteBox;   // Plus: the Blocks page
+    string editKey;                                               // the block whose boxes are being edited
     // The last full drawing is kept; mouse moves only copy it and draw the tooltip on top.
     BufferedGraphicsContext baseCtx, frameCtx;
     BufferedGraphics baseBuf, frameBuf;
@@ -39,8 +41,29 @@ public class Dashboard : Form
     public static void OpenPlan(DashState st)
     {
         OpenView(st, false, false);
-        instance.painter.SettingsView = false; instance.painter.CoursesView = false; instance.painter.PlanView = true;
+        instance.painter.SettingsView = false; instance.painter.CoursesView = false; instance.painter.BlocksView = false; instance.painter.PlanView = true;
         instance.Redraw();
+    }
+
+    // Plus: the Blocks page with this block on the left ("" = the running or last one); focusGoal puts the cursor in its goal.
+    public static void OpenBlocks(DashState st, string key, bool focusGoal)
+    {
+        OpenView(st, false, false);
+        Dashboard d = instance;
+        d.painter.SettingsView = false; d.painter.CoursesView = false; d.painter.PlanView = false; d.painter.BlocksView = true;
+        d.painter.BlockDay = DateTime.MinValue;
+        d.painter.BlockSel = key ?? "";
+        d.SyncTexts();
+        d.Redraw();
+        if (focusGoal) d.FocusBlockGoal();
+    }
+
+    void FocusBlockGoal()
+    {
+        Update();            // paints now, which places and shows the box
+        if (!blockGoalBox.Visible) return;
+        blockGoalBox.Focus();
+        blockGoalBox.SelectAll();
     }
 
     static void OpenView(DashState st, bool settings) { OpenView(st, settings, false); }
@@ -57,11 +80,12 @@ public class Dashboard : Form
         else
         {
             instance.painter.St = st;
-            if (settings) { instance.painter.SettingsView = true; instance.painter.CoursesView = false; }
+            if (settings) { instance.painter.SettingsView = true; instance.painter.CoursesView = false; instance.painter.BlocksView = false; }
             if (courses)
             {
                 instance.painter.SettingsView = false;
                 instance.painter.PlanView = false;
+                instance.painter.BlocksView = false;
                 instance.painter.CoursesView = true;
                 instance.painter.CourseMonth = instance.painter.CourseDay = DateTime.MinValue;
             }
@@ -90,6 +114,7 @@ public class Dashboard : Form
         d.painter.SettingsView = false;
         d.painter.CoursesView = false;
         d.painter.PlanView = false;
+        d.painter.BlocksView = false;
         d.Redraw();
         d.Update();          // paints now, which places and shows the box
         d.noteBox.Focus();
@@ -118,6 +143,16 @@ public class Dashboard : Form
         subjectBox = MakeBox(AddCue, 30);
         examNameBox = MakeBox(App.Plus ? "Exam name, like PHYS 210" : "Exam name", 40);
         examDateBox = MakeBox(App.Plus ? "Date, like 28.12" : "Date", 12);
+        blockGoalBox = MakeBox("One goal for this block, like Griffiths 4.12 - 4.15", 120);
+        blockCountBox = MakeBox("How many", 4);
+        blockNoteBox = MakeBox("Note, like chapter 4 problems 1-3", 200);
+        foreach (TextBox tb in new TextBox[] { blockGoalBox, blockCountBox, blockNoteBox })
+        {
+            TextBox box = tb;
+            box.Enter += delegate { BlockInfo b = painter.SelectedBlock(); editKey = b == null ? null : b.Key; if (b != null) painter.BlockSel = b.Key; };
+            box.Leave += delegate { SaveBlockBox(box); };
+        }
+        blockCountBox.KeyPress += delegate(object o, KeyPressEventArgs e) { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
         noteBox.Leave += delegate { SaveNote(); };
         subjectBox.Leave += delegate { EndRename(); };   // a rename needs Enter; clicking away cancels it
         SyncTexts();
@@ -451,6 +486,12 @@ public class Dashboard : Form
         none.Checked = e.CourseSet && e.Course.Length == 0;
         crs.DropDownItems.Add(none);
         subjectMenu.Items.Add(crs);
+        if (e.Linked && e.DaysLeft >= 0)
+        {
+            ToolStripMenuItem pr = new ToolStripMenuItem("Practice exam for " + e.Course);
+            AddPracticeItems(pr.DropDownItems, e.Course);
+            subjectMenu.Items.Add(pr);
+        }
         subjectMenu.Items.Add(new ToolStripSeparator());
         subjectMenu.Items.Add("Remove this exam", null, delegate { Ui.Raise("examremove", key); });
         subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
@@ -503,6 +544,59 @@ public class Dashboard : Form
     {
         string note = painter.St == null ? "" : (painter.St.NoteText ?? "");
         if (!noteBox.Focused && noteBox.Text != note) noteBox.Text = note;
+        if (blockGoalBox == null) return;
+        BlockInfo b = painter.BlocksView && painter.St != null ? painter.SelectedBlock() : null;
+        SetBoxText(blockGoalBox, b == null ? "" : b.Goal);
+        SetBoxText(blockNoteBox, b == null ? "" : b.Note);
+        SetBoxText(blockCountBox, b == null || b.Count <= 0 ? "" : b.Count.ToString(Inv));
+        string cue = BlockList.CountCueFor(b == null ? "" : b.Kind);
+        if ((string)blockCountBox.Tag != cue) SetCue(blockCountBox, cue);
+    }
+
+    static void SetBoxText(TextBox tb, string v) { if (!tb.Focused && tb.Text != v) tb.Text = v; }
+
+    // Plus: a goal, count or note typed on the Blocks page (Enter, clicking elsewhere or leaving the window saves it).
+    void SaveBlockBox(TextBox tb)
+    {
+        if (painter.St == null) return;
+        BlockInfo b = BlockList.Find(painter.St, editKey);
+        if (b == null) b = painter.SelectedBlock();
+        if (b == null) return;
+        string text = tb.Text.Trim().Replace('\r', ' ').Replace('\n', ' ');
+        if (tb == blockGoalBox) { if (text != b.Goal) Ui.Raise("blockgoal", b.Key + "|" + text); }
+        else if (tb == blockNoteBox) { if (text != b.Note) Ui.Raise("blocknote", b.Key + "|" + text); }
+        else if (tb == blockCountBox)
+        {
+            string cur = b.Count > 0 ? b.Count.ToString(Inv) : "";
+            if (text != cur) Ui.Raise("blockcount", b.Key + "|" + text);
+        }
+    }
+
+    bool IsBlockBox(TextBox tb) { return tb != null && (tb == blockGoalBox || tb == blockCountBox || tb == blockNoteBox); }
+
+    // Plus: a timed mock exam for a course (the current one if none is given).
+    void ShowPracticeMenu(Rectangle at, string course)
+    {
+        ClearMenu(subjectMenu);
+        string c = !string.IsNullOrEmpty(course) ? course : (painter.St.Subject ?? "");
+        ToolStripMenuItem head = new ToolStripMenuItem(c.Length > 0 ? "Exam practice for " + c : "Exam practice (no course picked)");
+        head.Enabled = false;
+        subjectMenu.Items.Add(head);
+        subjectMenu.Items.Add(new ToolStripSeparator());
+        AddPracticeItems(subjectMenu.Items, c);
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
+    static void AddPracticeItems(ToolStripItemCollection items, string course)
+    {
+        foreach (int m in new int[] { 60, 90, 120, 150, 180 })
+        {
+            string arg = m.ToString(Inv) + "|" + course;
+            items.Add(DashState.Dur(m), null, delegate { Ui.Raise("practice", arg); });
+        }
+        ToolStripMenuItem note = new ToolStripMenuItem("No popups until it ends, then a break");
+        note.Enabled = false;
+        items.Add(note);
     }
 
     // Places the TextBoxes in the boxes the painter drew (and hides those of the other view).
@@ -512,6 +606,9 @@ public class Dashboard : Form
         Place(subjectBox, painter.SubjectBox);
         Place(examNameBox, painter.ExamNameBox);
         Place(examDateBox, painter.ExamDateBox);
+        Place(blockGoalBox, painter.BlockGoalBox);
+        Place(blockCountBox, painter.BlockCountBox);
+        Place(blockNoteBox, painter.BlockNoteBox);
     }
 
     void Place(TextBox tb, RectangleF box)
@@ -568,6 +665,7 @@ public class Dashboard : Form
             {
                 e.Handled = true; e.SuppressKeyPress = true;   // no "ding"
                 if (tb == noteBox) { SaveNote(); Defocus(); }
+                else if (IsBlockBox(tb)) { SaveBlockBox(tb); Defocus(); }
                 else if (tb == subjectBox)
                 {
                     string s = subjectBox.Text.Trim();
@@ -587,6 +685,12 @@ public class Dashboard : Form
             {
                 e.Handled = true; e.SuppressKeyPress = true;
                 if (tb == noteBox) noteBox.Text = painter.St == null ? "" : (painter.St.NoteText ?? "");
+                else if (IsBlockBox(tb))
+                {
+                    BlockInfo b = BlockList.Find(painter.St, editKey);
+                    if (b == null) b = painter.SelectedBlock();
+                    tb.Text = b == null ? "" : (tb == blockGoalBox ? b.Goal : (tb == blockNoteBox ? b.Note : (b.Count > 0 ? b.Count.ToString(Inv) : "")));
+                }
                 else tb.Text = "";
                 if (tb == subjectBox) EndRename();
                 Defocus();
@@ -600,9 +704,17 @@ public class Dashboard : Form
             Redraw();
             return;
         }
+        if (painter.BlocksView && !painter.SettingsView && (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right))
+        {
+            e.Handled = true;
+            painter.StepBlockDay(e.KeyCode == Keys.Left ? -1 : 1);
+            SyncTexts();
+            Redraw();
+            return;
+        }
         if (e.KeyCode != Keys.Escape) return;
         if (painter.SettingsView) { painter.SettingsView = false; painter.ExamHint = null; Redraw(); }
-        else if (painter.CoursesView || painter.PlanView) { painter.CoursesView = false; painter.PlanView = false; Redraw(); }
+        else if (painter.CoursesView || painter.PlanView || painter.BlocksView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; Redraw(); }
         else Close();
     }
 
@@ -610,7 +722,7 @@ public class Dashboard : Form
     {
         Palette p = Theme.Current;
         BackColor = p.Back;
-        foreach (TextBox tb in new TextBox[] { noteBox, subjectBox, examNameBox, examDateBox })
+        foreach (TextBox tb in new TextBox[] { noteBox, subjectBox, examNameBox, examDateBox, blockGoalBox, blockCountBox, blockNoteBox })
         {
             if (tb == null) continue;
             if (tb.BackColor != p.Surface2) tb.BackColor = p.Surface2;
@@ -735,6 +847,9 @@ public class Dashboard : Form
             case "subject": return subjectBox;
             case "examname": return examNameBox;
             case "examdate": return examDateBox;
+            case "blockgoal": return blockGoalBox;
+            case "blockcount": return blockCountBox;
+            case "blocknote": return blockNoteBox;
             default: return null;
         }
     }
@@ -762,7 +877,7 @@ public class Dashboard : Form
         none.Checked = string.IsNullOrEmpty(st.Subject);
         subjectMenu.Items.Add(none);
         subjectMenu.Items.Add(new ToolStripSeparator());
-        subjectMenu.Items.Add(App.Plus ? "Edit courses..." : "Edit subjects...", null, delegate { painter.SettingsView = true; painter.CoursesView = false; painter.PlanView = false; painter.HoverId = null; Redraw(); });
+        subjectMenu.Items.Add(App.Plus ? "Edit courses..." : "Edit subjects...", null, delegate { painter.SettingsView = true; painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; painter.HoverId = null; Redraw(); });
         subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
     }
 
@@ -778,7 +893,7 @@ public class Dashboard : Form
                 Defocus();
                 EndRename();
                 painter.SettingsView = !painter.SettingsView; painter.HoverId = null; painter.ExamHint = null;
-                if (painter.SettingsView) { painter.CoursesView = false; painter.PlanView = false; }
+                if (painter.SettingsView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; }
                 Redraw();
                 return;
             case "ui:view":
@@ -787,9 +902,31 @@ public class Dashboard : Form
                 painter.SettingsView = false; painter.HoverId = null; painter.ExamHint = null;
                 painter.CoursesView = h.Arg == "courses";
                 painter.PlanView = h.Arg == "plan";
+                painter.BlocksView = h.Arg == "blocks";
                 if (painter.CoursesView) painter.CourseMonth = painter.CourseDay = DateTime.MinValue;   // opens on today
+                if (painter.BlocksView) { painter.BlockDay = DateTime.MinValue; painter.BlockSel = ""; SyncTexts(); }
                 Redraw();
                 return;
+            case "ui:bday":
+                if (h.Arg == "0") { painter.BlockDay = DateTime.MinValue; painter.BlockSel = ""; }
+                else painter.StepBlockDay(int.Parse(h.Arg, Inv));
+                SyncTexts();
+                Redraw();
+                return;
+            case "ui:bsel":
+                painter.BlockSel = h.Arg;
+                SyncTexts();
+                Redraw();
+                return;
+            case "ui:blockgoal":
+                EndRename();
+                painter.SettingsView = false; painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = true;
+                painter.BlockDay = DateTime.MinValue; painter.BlockSel = ""; painter.HoverId = null;
+                SyncTexts();
+                Redraw();
+                if (h.Arg == "goal") FocusBlockGoal();
+                return;
+            case "ui:practicemenu": ShowPracticeMenu(h.Rect, ""); return;
             case "ui:courses":
                 Defocus();
                 EndRename();
@@ -822,6 +959,7 @@ public class Dashboard : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (noteBox.Focused || ActiveControl == noteBox) SaveNote();
+        if (IsBlockBox(ActiveControl as TextBox)) SaveBlockBox((TextBox)ActiveControl);
         base.OnFormClosing(e);
     }
 
@@ -830,6 +968,7 @@ public class Dashboard : Form
     {
         base.OnDeactivate(e);
         if (ActiveControl == noteBox) SaveNote();
+        if (IsBlockBox(ActiveControl as TextBox)) SaveBlockBox((TextBox)ActiveControl);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

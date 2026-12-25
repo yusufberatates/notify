@@ -14,7 +14,8 @@ using Microsoft.Win32;
 
 public class MiniTimer : Form
 {
-    public static readonly Size LogicalSize = new Size(152, 48);
+    // Plus is a little wider: the distraction button sits at its right end.
+    public static Size LogicalSize { get { return App.Plus ? new Size(178, 48) : new Size(152, 48); } }
     static MiniTimer instance;
     DashState st;
     readonly float s;
@@ -43,6 +44,19 @@ public class MiniTimer : Form
     static Font fLabel, fTime;
     static float fontScale = -1;
     readonly ToolStripMenuItem subjectItem = new ToolStripMenuItem("Subject");
+    readonly ToolStripMenuItem distractItem = new ToolStripMenuItem("I got distracted (+1)");
+    readonly ToolStripMenuItem undistractItem = new ToolStripMenuItem("Take a distraction back (-1)");
+    readonly ToolTip tip = new ToolTip();
+    bool overBolt;
+
+    // Plus, during focus: the round button at the right end counts a distraction.
+    static bool HasBolt(DashState st) { return App.Plus && st != null && st.Phase == "focus"; }
+
+    static RectangleF BoltRect(Size size, float s)
+    {
+        float d = 24 * s;
+        return new RectangleF(size.Width - d - 8 * s, (size.Height - d) / 2f, d, d);
+    }
 
     public static void ShowAt(DashState state, int x, int y)
     {
@@ -99,6 +113,19 @@ public class MiniTimer : Form
         if (App.Plus) subjectItem.Text = "Course";
         menu.Items.Add(subjectItem);
         menu.Opening += delegate { BuildSubjectMenu(); };
+        if (App.Plus)
+        {
+            distractItem.Click += delegate { Later("distract", "1"); };
+            undistractItem.Click += delegate { Later("distract", "-1"); };
+            menu.Items.Add(distractItem);
+            menu.Items.Add(undistractItem);
+            menu.Opening += delegate
+            {
+                distractItem.Enabled = HasBolt(st);
+                undistractItem.Enabled = HasBolt(st) && st.CurDistractions > 0;
+            };
+            tip.ShowAlways = true;
+        }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Hide floating timer", null, delegate { Later("mini", "hide"); });
     }
@@ -189,21 +216,59 @@ public class MiniTimer : Form
         }
         int tx = (int)(12 * s + d + 10 * s), tw = (int)(size.Width - tx - 8 * s);
         TextFormatFlags fl0 = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | Gfx.Base;
-        // Plus: the course of the block, in its color
+        // Plus: the course of the block, in its color, and the distraction button
         string label = st.ShortLabel();
         Color lc = c;
         if (App.Plus && st.Phase == "focus" && !string.IsNullOrEmpty(st.Subject))
         {
-            label = st.Subject + (st.BlocksPerSet > 0 ? "  " + st.BlockIndex.ToString(CultureInfo.InvariantCulture) + "/" + st.BlocksPerSet.ToString(CultureInfo.InvariantCulture) : "");
+            string what = st.BlockMode == "flow" ? "  flow" : (st.BlockMode == "practice" ? "  practice"
+                : (st.BlocksPerSet > 0 ? "  " + st.BlockIndex.ToString(CultureInfo.InvariantCulture) + "/" + st.BlocksPerSet.ToString(CultureInfo.InvariantCulture) : ""));
+            label = st.Subject + what;
             lc = DashPainter.CourseColor(p, st.Subjects, st.Subject);
+        }
+        if (HasBolt(st))
+        {
+            RectangleF br = BoltRect(size, s);
+            tw = (int)(br.X - tx - 4 * s);
+            DrawBolt(g, p, br, st.CurDistractions, s);
         }
         TextRenderer.DrawText(g, label, fLabel, new Rectangle(tx, (int)(6 * s), tw, (int)(14 * s)), lc, fl0 | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(g, st.TimeText(now), fTime, new Rectangle(tx, (int)(19 * s), tw, (int)(24 * s)), p.Text, fl0);
     }
 
+    // A small round button with a lightning bolt, or the number of distractions in this block.
+    static void DrawBolt(Graphics g, Palette p, RectangleF r, int count, float s)
+    {
+        using (SolidBrush b = new SolidBrush(count > 0 ? Theme.Blend(p.Surface, p.Nudge, p.Dark ? 0.30 : 0.20) : p.Surface2)) { g.FillEllipse(b, r); }
+        if (count > 0)
+        {
+            using (Font f = new Font("Segoe UI Semibold", 8.5f * s * 96f / 72f, FontStyle.Regular, GraphicsUnit.Pixel))
+                TextRenderer.DrawText(g, count.ToString(CultureInfo.InvariantCulture), f, Rectangle.Round(r), p.Nudge,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | Gfx.Base);
+            return;
+        }
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, u = r.Width / 24f;
+        PointF[] bolt = {
+            new PointF(cx + 1.5f * u, cy - 7 * u), new PointF(cx - 4 * u, cy + 1 * u), new PointF(cx - 0.2f * u, cy + 1 * u),
+            new PointF(cx - 1.5f * u, cy + 7 * u), new PointF(cx + 4 * u, cy - 1 * u), new PointF(cx + 0.2f * u, cy - 1 * u) };
+        using (SolidBrush b = new SolidBrush(p.TextDim)) { g.FillPolygon(b, bolt); }
+    }
+
     // 0.99, not 1.0: at 1.0 WinForms removes the layered style and adds it back on every hover.
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Opacity = 0.99; }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Opacity = 0.93; }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Opacity = 0.93; SetBoltTip(false); }
+
+    void SetBoltTip(bool over)
+    {
+        if (over == overBolt || !App.Plus) return;
+        overBolt = over;
+        if (over)
+        {
+            int n = st == null ? 0 : st.CurDistractions;
+            tip.SetToolTip(this, "Got distracted? Click to count it" + (n > 0 ? " (" + n.ToString(CultureInfo.InvariantCulture) + " in this block)" : ""));
+        }
+        else tip.SetToolTip(this, "");
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -217,7 +282,7 @@ public class MiniTimer : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!down) return;
+        if (!down) { SetBoltTip(HasBolt(st) && BoltRect(ClientSize, s).Contains(e.Location)); return; }
         Point cur = Cursor.Position;
         int dx = cur.X - downAt.X, dy = cur.Y - downAt.Y;
         if (!moved && Math.Abs(dx) + Math.Abs(dy) < 4) return;
@@ -232,6 +297,7 @@ public class MiniTimer : Form
         if (e.Button != MouseButtons.Left || !down) return;
         down = false;
         if (moved) Ui.Raise("minimoved", Location.X.ToString(CultureInfo.InvariantCulture) + "," + Location.Y.ToString(CultureInfo.InvariantCulture));
+        else if (HasBolt(st) && BoltRect(ClientSize, s).Contains(e.Location)) { Ui.Raise("distract", "1"); overBolt = false; SetBoltTip(true); }
         else Ui.Raise("opendash", "");
     }
 
@@ -240,6 +306,7 @@ public class MiniTimer : Form
         clock.Stop();
         clock.Dispose();
         menu.Dispose();
+        tip.Dispose();
         if (instance == this) instance = null;
         base.OnFormClosed(e);
     }

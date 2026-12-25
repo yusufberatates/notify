@@ -87,6 +87,7 @@ function Save-MiniPosition([string]$xy) {
 }
 
 function Set-Pause([int]$minutes) {
+    if (Test-InFocusBlock) { Close-BlockRecord (Get-Now) }
     $script:pauseStart = Get-Now
     if ($minutes -le 0) { $script:pausedUntil = [DateTime]::MaxValue }
     else { $script:pausedUntil = (Get-Now).AddMinutes($minutes) }
@@ -137,6 +138,7 @@ function Invoke-Reload {
 
 function Exit-App([switch]$Handover) {
     if (-not $Handover) { Complete-BlockOnClose }
+    elseif (Test-InFocusBlock) { Close-BlockRecord (Get-Now) }   # (the next copy goes on with the block)
     Stop-Timeline
     Save-Stats
     Save-AppState -Force
@@ -153,6 +155,18 @@ function Invoke-UiAction([string]$action, [string]$arg) {
             'settings'      { Show-Dashboard -Settings; return }
             'courses'       { Show-Dashboard -Courses; return }
             'plan'          { Show-Dashboard -Plan; return }
+            'blocks'        { Show-Dashboard -Blocks; return }
+            'blockgoal'     { Set-BlockField $arg 'goal' }
+            'blocknote'     { Set-BlockField $arg 'note' }
+            'blockdone'     { Set-BlockField $arg 'done' }
+            'blockkind'     { Set-BlockField $arg 'kind' }
+            'blockcount'    { Set-BlockField $arg 'count' }
+            'blockrate'     { Set-BlockField $arg 'rating' }
+            'blockdistract' { Set-BlockField $arg 'distract' }
+            'distract'      { if (Test-InFocusBlock) { Set-BlockField ('|' + $arg) 'distract' } }
+            'distractwarn'  { Save-Setting 'distractionWarning' $(if ($arg -eq 'on') { 'true' } else { 'false' }) $script:cfg 'distractionWarning' ($arg -eq 'on') }
+            'flownow'       { Start-FlowNow }
+            'practice'      { Start-Practice $arg }
             'movetime'      { Move-StudyTime $arg }
             'courseweekly'  { Set-CourseWeekly $arg }
             'coursecycle'   { Set-CourseCycle $arg }

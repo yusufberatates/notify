@@ -19,6 +19,22 @@ public partial class DashPainter
         Txt(sub, fTiny, p.TextFaint, R(48, y + 21, 340, 16), L);
     }
 
+    // A pill that turns a setting on and off ("on" / "off" as the argument).
+    float Toggle(float x, float y, string id, string action, bool on, string text, string tip)
+    {
+        string label = (on ? ((char)0x2713).ToString() + " " : "") + text;
+        Size ts = Gfx.Measure(g, label, fButton);
+        float w = ts.Width / S + 30;
+        RectangleF r = R(x, y, w, 34);
+        bool hov = HoverId == id;
+        Color bg = on ? (hov ? Theme.Blend(p.Focus, Color.Black, 0.12) : p.Focus) : (hov ? Theme.Blend(p.Surface2, p.Text, 0.1) : p.Surface2);
+        Gfx.Fill(g, bg, r, r.Height / 2);
+        Txt(label, fButton, on ? Color.White : p.Text, r, C);
+        AddHit(r, id, action, on ? "off" : "on");
+        AddTip(r, tip + (on ? "\nOn: click to turn it off." : "\nOff: click to turn it on."));
+        return x + w + 8;
+    }
+
     float Pill(float x, float y, string id, string action, string arg, string text, bool active)
     {
         Size ts = Gfx.Measure(g, text, fButton);
@@ -255,9 +271,10 @@ public partial class DashPainter
         {
             // Plus: exams are on the Plan page; here, whether a block asks for its course
             y += rowH;
-            RowLabel(y, "Course at block start", "Buttons for your courses in the focus popup");
-            float ax = Pill(cx, y + 3, "ask1", "askcourse", "on", "Ask", St.AskCourse);
-            Pill(ax, y + 3, "ask0", "askcourse", "off", "Don't ask", !St.AskCourse);
+            RowLabel(y, "During focus", "Course buttons at the start; a nudge for YouTube, games...");
+            float ax = Toggle(cx, y + 3, "askc", "askcourse", St.AskCourse, "Ask for the course", "The focus popup gets a button for each course,\nso the block counts for the right one.");
+            Toggle(ax, y + 3, "dwarn", "distractwarn", St.DistractWarn, "Distracting-app nudge",
+                "A quiet nudge when YouTube, Instagram, Netflix, a game...\nis in front for a minute during focus (counted as a distraction).\nThe list is distractingApps in config.json.");
             y += rowH + 4;
             float plx = Link(48, y, "lk0", "openstats", "Open stats in Excel (a copy)");
             plx = Link(plx + 28, y, "lk1", "editconfig", "Edit config.json (advanced)");

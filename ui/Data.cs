@@ -28,6 +28,19 @@ public class StudySession
     public StudySession(DateTime day, DateTime start, DateTime end, string subject) { Day = day.Date; Start = start; End = end; Subject = subject ?? ""; }
 }
 
+// Plus: a focus block and what you noted about it (blocks.csv).
+public class BlockInfo
+{
+    public string Key = "";              // its start (yyyy-MM-ddTHH:mm:ss): the id used by the actions
+    public DateTime Start, End;          // End = DateTime.MinValue when it is not known (a crash, an older day)
+    public string Course = "", Cycle = "", Goal = "", Done = "", Kind = "", Note = "";
+    public int Count, Rating, Distractions;
+    public bool Running;                 // the block you are in now
+    public bool Logged = true;           // false: focus time from the timeline without a block record
+    public double FocusMin;              // focus minutes in it (BlockList fills it in)
+    public Dictionary<string, double> PerCourse;   // focus minutes per course in it (BlockList fills it in)
+}
+
 public class DayStat
 {
     public DateTime Date;
@@ -76,12 +89,25 @@ public class DashState
     public int ExamPrepDays = 28;
     public bool AskCourse = true, HasImportSource;
 
+    // Plus: focus blocks (the last 5 weeks), the block you are in, flow and exam practice
+    public List<BlockInfo> Blocks = new List<BlockInfo>();
+    public string BlockKey = "";          // the running focus block ("" in a break or a pause)
+    public string LastBlockKey = "";      // the block to log: the running one, or the last one today
+    public string CurGoal = "";           // goal of the running block
+    public int CurDistractions;           // distractions counted in the running block
+    public string BlockMode = "";         // "" | "flow" (no fixed end) | "practice" (exam practice, no popups)
+    public bool DistractWarn = true;      // nudge when a distracting app is in front during focus
+
     static CultureInfo Inv { get { return CultureInfo.InvariantCulture; } }
 
     public DateTime Clock() { return LiveClock ? DateTime.Now : Now; }
 
+    public bool Flow { get { return Phase == "focus" && BlockMode == "flow"; } }
+
     public double RemainingFraction(DateTime now)
     {
+        // flow has no end: the ring fills up over 90 minutes instead
+        if (Flow) return Math.Max(0, Math.Min(1, (now - PhaseStart).TotalMinutes / 90.0));
         double total = (PhaseEnd - PhaseStart).TotalSeconds;
         if (total <= 0) return 0;
         return Math.Max(0, Math.Min(1, (PhaseEnd - now).TotalSeconds / total));
@@ -89,7 +115,7 @@ public class DashState
 
     public string TimeText(DateTime now)
     {
-        if (Phase == "away") return Fmt(now - PhaseStart);
+        if (Phase == "away" || Flow) return Fmt(now - PhaseStart);
         if (PhaseEnd <= PhaseStart && (Phase == "paused" || Phase == "off")) return "--:--";
         TimeSpan r = PhaseEnd - now;
         if (r < TimeSpan.Zero) r = TimeSpan.Zero;
@@ -108,7 +134,7 @@ public class DashState
     {
         switch (Phase)
         {
-            case "focus": return "FOCUS";
+            case "focus": return BlockMode == "flow" ? "FLOW" : (BlockMode == "practice" ? "EXAM PRACTICE" : "FOCUS");
             case "break": return "BREAK";
             case "longbreak": return "LONG BREAK";
             case "paused": return "PAUSED";
@@ -121,8 +147,8 @@ public class DashState
 
     public string ShortLabel()
     {
-        string l = PhaseLabel();
-        if (Phase == "focus" && BlocksPerSet > 0) l += "  " + BlockIndex.ToString(Inv) + "/" + BlocksPerSet.ToString(Inv);
+        string l = Phase == "focus" && BlockMode == "practice" ? "PRACTICE" : PhaseLabel();
+        if (Phase == "focus" && BlocksPerSet > 0 && BlockMode == "") l += "  " + BlockIndex.ToString(Inv) + "/" + BlocksPerSet.ToString(Inv);
         return l;
     }
 

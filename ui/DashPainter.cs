@@ -125,7 +125,7 @@ public partial class DashPainter : IDisposable
         using (DashPainter dp = new DashPainter())
         {
             dp.St = st; dp.S = scale; dp.Mouse = mouse; dp.HoverId = hover; dp.PreviewText = true;
-            dp.SettingsView = view == "settings"; dp.CoursesView = view == "courses"; dp.PlanView = view == "plan";
+            dp.SettingsView = view == "settings"; dp.CoursesView = view == "courses"; dp.PlanView = view == "plan"; dp.BlocksView = view == "blocks";
             Size size = new Size((int)Math.Round(W * scale), (int)Math.Round(H * scale));
             return Offscreen.Paint(size, delegate(Graphics gr) { dp.Draw(gr, size); });
         }
@@ -155,6 +155,7 @@ public partial class DashPainter : IDisposable
         Hits.Clear();
         Tips.Clear();
         NoteBox = SubjectBox = ExamNameBox = ExamDateBox = TimeBar = RectangleF.Empty;
+        BlockGoalBox = BlockCountBox = BlockNoteBox = RectangleF.Empty;
         now = (St == null) ? DateTime.Now : St.Clock();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -164,6 +165,7 @@ public partial class DashPainter : IDisposable
         if (SettingsView) DrawSettings();
         else if (CoursesView) DrawCourses();
         else if (PlanView && App.Plus) DrawPlan();
+        else if (BlocksView && App.Plus) DrawBlocks();
         else
         {
             DrawTimerCard();
@@ -290,13 +292,14 @@ public partial class DashPainter : IDisposable
         return p.TextFaint;
     }
 
-    // Plus: Today | Courses | Plan, as one segmented control. Returns its right edge.
+    // Plus: Today | Blocks | Courses | Plan, as one segmented control. Returns its right edge.
     float DrawTabs(float x)
     {
-        string[] names = { "Today", "Courses", "Plan" };
-        string[] views = { "today", "courses", "plan" };
-        string[] tips = { "Timer, today and the last weeks", "Time per course: each month and every day", "Exams, today's plan and this week per course" };
-        string active = CoursesView ? "courses" : (PlanView ? "plan" : "today");
+        string[] names = { "Today", "Blocks", "Courses", "Plan" };
+        string[] views = { "today", "blocks", "courses", "plan" };
+        string[] tips = { "Timer, today and the last weeks", "Each block: its goal, what you did, focus and distractions",
+                          "Time per course: each month and every day", "Exams, today's plan and this week per course" };
+        string active = CoursesView ? "courses" : (PlanView ? "plan" : (BlocksView ? "blocks" : "today"));
         float h = X(30), y = X(16), pad = X(14), inner = X(3);
         float total = 0;
         float[] ws = new float[names.Length];
@@ -409,7 +412,25 @@ public partial class DashPainter : IDisposable
                 Btn("extend", "extend", "", R(192, by, 64, bh), "+5 min", false, pc, inFocus ? "Add 5 minutes to this block" : "Add 5 minutes to this break");
             Btn("pause", "ui:pausemenu", "", R(264, by, 64, bh), "Pause", false, pc, "Pause all reminders");
         }
-        Txt("Leaving the desk? Win+L counts as a break", fTiny, p.TextFaint, R(24, 412, 320, 14), C);
+        if (App.Plus && (ph == "focus" || ph == "break" || ph == "longbreak")) DrawGoalLine(ph);
+        else Txt("Leaving the desk? Win+L counts as a break", fTiny, p.TextFaint, R(24, 412, 320, 14), C);
+    }
+
+    // Plus: the goal of the block under the buttons (click to set it), or in a break a link to log the block.
+    void DrawGoalLine(string ph)
+    {
+        bool focus = ph == "focus";
+        bool hasGoal = focus && !string.IsNullOrEmpty(St.CurGoal);
+        string text = focus ? (hasGoal ? "Goal: " + St.CurGoal : "+ Set a goal for this block") : "Log the last block: what you did, focus 1-5";
+        Size ts = Gfx.Measure(g, text, fTiny);
+        float tw = Math.Min(ts.Width / S + 4, 300);
+        RectangleF r = R(24 + (320 - tw) / 2, 410, tw, 18);
+        bool hov = HoverId == "goalline";
+        Txt(text, hasGoal ? fTinyBold : fTiny, hasGoal ? p.Text : (hov ? p.Focus : p.TextFaint), r, C | TextFormatFlags.EndEllipsis);
+        if (hov) using (Pen pen = new Pen(hasGoal ? p.TextDim : p.Focus, 1f)) { g.DrawLine(pen, r.X, r.Bottom - X(1), r.Right, r.Bottom - X(1)); }
+        AddHit(r, "goalline", "ui:blockgoal", focus ? "goal" : "log");
+        AddTip(r, focus ? (hasGoal ? "Click to change the goal or note what you did" : "One goal for this block: the break popup asks if you finished it")
+                        : "Open the Blocks page: what you did in the last block and how well you focused");
     }
 
     // ---------------------------------------------------- today cards
@@ -656,7 +677,7 @@ public partial class DashPainter : IDisposable
         DateTime rs = FloorHour(first.AddMinutes(-20));
         if (rs < dayStart) rs = dayStart;
         DateTime planEnd = now;
-        bool planned = (St.Phase == "focus" || St.Phase == "break" || St.Phase == "longbreak") && St.PhaseEnd > now;
+        bool planned = (St.Phase == "focus" || St.Phase == "break" || St.Phase == "longbreak") && St.PhaseEnd > now && !St.Flow;   // flow has no planned end
         if (planned) planEnd = St.PhaseEnd;
         DateTime re = CeilHour((planEnd > now.AddMinutes(40) ? planEnd : now.AddMinutes(40)));
         if ((re - rs).TotalHours < 8) re = rs.AddHours(8);
