@@ -166,6 +166,20 @@ function Invoke-UiAction([string]$action, [string]$arg) {
             'distract'      { if (Test-InFocusBlock) { Set-BlockField ('|' + $arg) 'distract' } }
             'distractwarn'  { Save-Setting 'distractionWarning' $(if ($arg -eq 'on') { 'true' } else { 'false' }) $script:cfg 'distractionWarning' ($arg -eq 'on') }
             'flownow'       { Start-FlowNow }
+            'semester'      { Show-Dashboard -Semester; return }
+            'noclass'       { if ($script:classOn) { $null = Invoke-ClassButton "noclass:$($script:classOn.Id)" } }
+            'setsemester'   { Set-Semester $arg }
+            'archive'       { Set-CourseArchived $arg }
+            'unarchive'     { Restore-ArchivedCourse $arg }
+            'dladd'         { $null = Add-Deadline $arg }
+            'dldone'        { Set-DeadlineDone $arg }
+            'dlremove'      { Remove-Deadline $arg }
+            'revadd'        { $null = Add-Review $arg }
+            'revdone'       { Set-ReviewDone $arg }
+            'revremove'     { Remove-Review $arg }
+            'icsimport'     { $msg = Import-IcsFile $arg; Send-Note 'Calendar imported' $msg 'info' 30 }
+            'classesclear'  { Remove-CourseClasses $arg }
+            'classreview'   { Save-Setting 'classReview' $(if ($arg -eq 'on') { 'true' } else { 'false' }) $script:cfg 'classReview' ($arg -eq 'on') }
             'practice'      { Start-Practice $arg }
             'movetime'      { Move-StudyTime $arg }
             'courseweekly'  { Set-CourseWeekly $arg }

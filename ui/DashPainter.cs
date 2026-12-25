@@ -126,6 +126,7 @@ public partial class DashPainter : IDisposable
         {
             dp.St = st; dp.S = scale; dp.Mouse = mouse; dp.HoverId = hover; dp.PreviewText = true;
             dp.SettingsView = view == "settings"; dp.CoursesView = view == "courses"; dp.PlanView = view == "plan"; dp.BlocksView = view == "blocks";
+            dp.SemesterView = view == "semester";
             Size size = new Size((int)Math.Round(W * scale), (int)Math.Round(H * scale));
             return Offscreen.Paint(size, delegate(Graphics gr) { dp.Draw(gr, size); });
         }
@@ -156,6 +157,7 @@ public partial class DashPainter : IDisposable
         Tips.Clear();
         NoteBox = SubjectBox = ExamNameBox = ExamDateBox = TimeBar = RectangleF.Empty;
         BlockGoalBox = BlockCountBox = BlockNoteBox = RectangleF.Empty;
+        DlTitleBox = DlDateBox = RevTopicBox = SemNameBox = SemStartBox = SemEndBox = RectangleF.Empty;
         now = (St == null) ? DateTime.Now : St.Clock();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -166,6 +168,7 @@ public partial class DashPainter : IDisposable
         else if (CoursesView) DrawCourses();
         else if (PlanView && App.Plus) DrawPlan();
         else if (BlocksView && App.Plus) DrawBlocks();
+        else if (SemesterView && App.Plus) DrawSemester();
         else
         {
             DrawTimerCard();
@@ -230,6 +233,13 @@ public partial class DashPainter : IDisposable
         }
 
         string pill = St.PresetShort ?? "";
+        string pillTip = "Cycle - change it in Settings";
+        if (App.Plus)
+        {
+            // Plus has five tabs: the cycle pill shows only its numbers ("90/20"), the name is in the tooltip
+            int sp = pill.LastIndexOf(' ');
+            if (sp > 0 && sp < pill.Length - 1 && char.IsDigit(pill[sp + 1])) { pillTip = "Cycle: " + pill + " - change it in Settings"; pill = pill.Substring(sp + 1); }
+        }
         if (pill.Length > 0)
         {
             Size ts = Gfx.Measure(g, pill, fSmall);
@@ -239,7 +249,7 @@ public partial class DashPainter : IDisposable
             Gfx.Fill(g, ph ? Theme.Blend(p.Surface2, p.Text, 0.08) : p.Surface2, pr, pr.Height / 2);
             Txt(pill, fSmall, p.TextDim, pr, C);
             AddHit(pr, "pill", "ui:settings", "");
-            AddTip(pr, "Cycle - change it in Settings");
+            AddTip(pr, pillTip);
             right = pr.X - X(8);
         }
 
@@ -292,14 +302,15 @@ public partial class DashPainter : IDisposable
         return p.TextFaint;
     }
 
-    // Plus: Today | Blocks | Courses | Plan, as one segmented control. Returns its right edge.
+    // Plus: Today | Blocks | Courses | Plan | Semester, as one segmented control. Returns its right edge.
     float DrawTabs(float x)
     {
-        string[] names = { "Today", "Blocks", "Courses", "Plan" };
-        string[] views = { "today", "blocks", "courses", "plan" };
+        string[] names = { "Today", "Blocks", "Courses", "Plan", "Semester" };
+        string[] views = { "today", "blocks", "courses", "plan", "semester" };
         string[] tips = { "Timer, today and the last weeks", "Each block: its goal, what you did, focus and distractions",
-                          "Time per course: each month and every day", "Exams, today's plan and this week per course" };
-        string active = CoursesView ? "courses" : (PlanView ? "plan" : (BlocksView ? "blocks" : "today"));
+                          "Time per course: each month and every day", "Exams, today's plan and this week per course",
+                          "Deadlines, topics to review, classes and archived courses" };
+        string active = CoursesView ? "courses" : (PlanView ? "plan" : (BlocksView ? "blocks" : (SemesterView ? "semester" : "today")));
         float h = X(30), y = X(16), pad = X(14), inner = X(3);
         float total = 0;
         float[] ws = new float[names.Length];
@@ -397,7 +408,9 @@ public partial class DashPainter : IDisposable
         }
 
         float by = 372, bh = 36;
-        if (ph == "paused")
+        if (ph == "paused" && St.ClassNow.Length > 0)
+            Btn("resume", "noclass", "", R(40, by, 288, bh), "I'm not in class", false, p.Focus, "The focus timer goes on, and this class is not counted");
+        else if (ph == "paused")
         {
             Btn("resume", "resume", "", R(40, by, 288, bh), "Resume", true, p.Focus, "Restart the cycle now");
         }
@@ -413,6 +426,7 @@ public partial class DashPainter : IDisposable
             Btn("pause", "ui:pausemenu", "", R(264, by, 64, bh), "Pause", false, pc, "Pause all reminders");
         }
         if (App.Plus && (ph == "focus" || ph == "break" || ph == "longbreak")) DrawGoalLine(ph);
+        else if (St.ClassNow.Length > 0) Txt("Class time shows on the Courses page, apart from study time", fTiny, p.TextFaint, R(24, 412, 320, 14), C);
         else Txt("Leaving the desk? Win+L counts as a break", fTiny, p.TextFaint, R(24, 412, 320, 14), C);
     }
 
@@ -568,6 +582,7 @@ public partial class DashPainter : IDisposable
             case "focus": return p.Focus;
             case "break": return p.Break;
             case "away": return Theme.Blend(p.Track, p.Away, 0.7);
+            case "class": return Theme.Blend(p.Track, p.Night, 0.6);
             default: return Theme.Blend(p.Track, p.Paused, 0.5);
         }
     }
@@ -607,10 +622,15 @@ public partial class DashPainter : IDisposable
             names.Add(n); colors.Add(SubjectColor(kv.Key));
         }
         if (names.Count == 0) { names.Add("Focus"); colors.Add(p.Focus); }
+        // classes today (counted apart from focus)
+        double classMin = 0;
+        foreach (Segment sg in St.Segments) if (sg.Kind == "class") classMin += (sg.End - sg.Start).TotalMinutes;
+        int fixedItems = 2;
+        if (classMin >= 1) { names.Add("Class " + Dur(classMin)); colors.Add(SegColor("class")); fixedItems = 3; }
         names.Add("Break"); colors.Add(SegColor("break"));
         names.Add("Away"); colors.Add(SegColor("away"));
         // drop courses from the end until it fits (keeping at least one), and say how many are left out
-        int courses = names.Count - 2, dropped = 0;
+        int courses = names.Count - fixedItems, dropped = 0;
         Func<float> width = delegate
         {
             float t = 0;
@@ -652,6 +672,7 @@ public partial class DashPainter : IDisposable
             case "away": return "Away";
             case "paused": return "Paused";
             case "off": return "Off hours";
+            case "class": return "Class";
             default: return kind;
         }
     }
@@ -716,7 +737,7 @@ public partial class DashPainter : IDisposable
             Color segColor = (App.Plus && sg.Kind == "focus") ? SubjectColor(sg.Subject) : SegColor(sg.Kind);   // Plus: the course color
             Gfx.Fill(g, segColor, sr, Math.Min(X(4), sr.Width / 2));
             string kn = KindName(sg.Kind);
-            if (sg.Kind == "focus" && !string.IsNullOrEmpty(sg.Subject)) kn += " - " + sg.Subject;
+            if ((sg.Kind == "focus" || sg.Kind == "class") && !string.IsNullOrEmpty(sg.Subject)) kn += " - " + sg.Subject;
             AddTip(new RectangleF(a, bar.Y, Math.Max(2, b - a), bar.Height), string.Format(Inv, "{0}  {1:HH:mm} - {2:HH:mm}  ({3})", kn, sg.Start, e0, Dur((e0 - sg.Start).TotalMinutes)));
             any = true;
         }

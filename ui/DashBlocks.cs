@@ -95,6 +95,7 @@ public partial class DashPainter
         string c = b.Running && St.BlockMode.Length > 0 ? St.BlockMode : (b.Cycle ?? "");
         if (c == "flow") return "Flow";
         if (c == "practice") return "Exam practice";
+        if (c == "review") return "Lecture review";
         return c.Length > 0 ? PresetName(c) : "";
     }
 
@@ -178,6 +179,28 @@ public partial class DashPainter
         Txt(sel.Distractions.ToString(Inv), fButton, sel.Distractions > 0 ? p.Nudge : p.Text, nb, C);
         StepBtn(R(x0 + 218, y, 34, 34), "bdis+", "blockdistract", sel.Key + "|1", true, true);
         if (sel.Running) Txt("or the floating timer's bolt", fTiny, p.TextFaint, R(x0 + 262, y, w - 278, 34), RT);
+        else
+        {
+            // spaced review of what the block was about (its goal or note is the topic)
+            string topic = ReviewTopicFor(sel);
+            bool added = false;
+            foreach (ReviewInfo r in St.Reviews) if (r.Course == sel.Course && r.Topic == topic && r.NextIndex >= 0) added = true;
+            string label = added ? Check + " In spaced review" : "Review later";
+            float pw = Gfx.Measure(g, label, fSmall).Width / S + 24;
+            if (added) SmallPill(x0 + w - 16 - pw, y + 2, "brevlater", "ui:view", "semester", label, true, p.Break, "\"" + topic + "\" is in your spaced review (Semester page)");
+            else SmallPill(x0 + w - 16 - pw, y + 2, "brevlater", "revadd", sel.Course + "|" + topic, label, false, p.Focus,
+                "Review \"" + topic + "\" on day 1, 3, 7 and 21: a reminder comes on each of those days");
+        }
+    }
+
+    // The topic a block's spaced review gets: its goal, else its note, else when it was.
+    public static string ReviewTopicFor(BlockInfo b)
+    {
+        string t = (b.Goal ?? "").Trim();
+        if (t.Length == 0) t = (b.Note ?? "").Trim();
+        if (t.Length == 0) t = (b.Kind.Length > 0 ? BlockList.KindName(b.Kind) + ", " : "") + b.Start.ToString("ddd d MMM HH:mm", CultureInfo.InvariantCulture);
+        t = t.Replace('|', '/').Replace(';', ',');
+        return t.Length > 80 ? t.Substring(0, 80).Trim() : t;
     }
 
     // ---- the week in numbers

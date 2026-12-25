@@ -23,6 +23,7 @@ public class Dashboard : Form
     readonly Font boxFont = new Font("Segoe UI", 10f);
     readonly TextBox noteBox, subjectBox, examNameBox, examDateBox;
     readonly TextBox blockGoalBox, blockCountBox, blockNoteBox;   // Plus: the Blocks page
+    readonly TextBox dlTitleBox, dlDateBox, revTopicBox, semNameBox, semStartBox, semEndBox;   // Plus: the Semester page
     string editKey;                                               // the block whose boxes are being edited
     // The last full drawing is kept; mouse moves only copy it and draw the tooltip on top.
     BufferedGraphicsContext baseCtx, frameCtx;
@@ -41,7 +42,7 @@ public class Dashboard : Form
     public static void OpenPlan(DashState st)
     {
         OpenView(st, false, false);
-        instance.painter.SettingsView = false; instance.painter.CoursesView = false; instance.painter.BlocksView = false; instance.painter.PlanView = true;
+        instance.painter.SettingsView = false; instance.painter.CoursesView = false; instance.painter.BlocksView = false; instance.painter.SemesterView = false; instance.painter.PlanView = true;
         instance.Redraw();
     }
 
@@ -50,7 +51,7 @@ public class Dashboard : Form
     {
         OpenView(st, false, false);
         Dashboard d = instance;
-        d.painter.SettingsView = false; d.painter.CoursesView = false; d.painter.PlanView = false; d.painter.BlocksView = true;
+        d.painter.SettingsView = false; d.painter.CoursesView = false; d.painter.PlanView = false; d.painter.SemesterView = false; d.painter.BlocksView = true;
         d.painter.BlockDay = DateTime.MinValue;
         d.painter.BlockSel = key ?? "";
         d.SyncTexts();
@@ -80,12 +81,13 @@ public class Dashboard : Form
         else
         {
             instance.painter.St = st;
-            if (settings) { instance.painter.SettingsView = true; instance.painter.CoursesView = false; instance.painter.BlocksView = false; }
+            if (settings) { instance.painter.SettingsView = true; instance.painter.CoursesView = false; instance.painter.BlocksView = false; instance.painter.SemesterView = false; }
             if (courses)
             {
                 instance.painter.SettingsView = false;
                 instance.painter.PlanView = false;
                 instance.painter.BlocksView = false;
+                instance.painter.SemesterView = false;
                 instance.painter.CoursesView = true;
                 instance.painter.CourseMonth = instance.painter.CourseDay = DateTime.MinValue;
             }
@@ -115,6 +117,7 @@ public class Dashboard : Form
         d.painter.CoursesView = false;
         d.painter.PlanView = false;
         d.painter.BlocksView = false;
+        d.painter.SemesterView = false;
         d.Redraw();
         d.Update();          // paints now, which places and shows the box
         d.noteBox.Focus();
@@ -153,6 +156,12 @@ public class Dashboard : Form
             box.Leave += delegate { SaveBlockBox(box); };
         }
         blockCountBox.KeyPress += delegate(object o, KeyPressEventArgs e) { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true; };
+        dlTitleBox = MakeBox("Problem set 5", 60);
+        dlDateBox = MakeBox("Due 19.12", 16);
+        revTopicBox = MakeBox("A topic you studied, like Green functions", 80);
+        semNameBox = MakeBox("Fall 2026", 30);
+        semStartBox = MakeBox("Starts 15.09", 12);
+        semEndBox = MakeBox("Ends 31.01", 12);
         noteBox.Leave += delegate { SaveNote(); };
         subjectBox.Leave += delegate { EndRename(); };   // a rename needs Enter; clicking away cancels it
         SyncTexts();
@@ -574,6 +583,231 @@ public class Dashboard : Form
 
     bool IsBlockBox(TextBox tb) { return tb != null && (tb == blockGoalBox || tb == blockCountBox || tb == blockNoteBox); }
 
+    // ---- Plus: the Semester page
+    public static void OpenSemester(DashState st)
+    {
+        OpenView(st, false, false);
+        Dashboard d = instance;
+        d.painter.SettingsView = false; d.painter.CoursesView = false; d.painter.PlanView = false; d.painter.BlocksView = false; d.painter.SemesterView = true;
+        d.Redraw();
+    }
+
+    void ShowCoursePick(Rectangle at, bool deadline)
+    {
+        ClearMenu(subjectMenu);
+        DashState st = painter.St;
+        string cur = deadline ? painter.NewDeadlineCourse : painter.NewReviewCourse;
+        foreach (string s in st.Subjects ?? new string[0])
+        {
+            string name = s;
+            ToolStripMenuItem it = new ToolStripMenuItem(name, null, delegate { if (deadline) painter.DlCourse = name; else painter.RevCourse = name; Redraw(); });
+            it.Checked = name == cur;
+            subjectMenu.Items.Add(it);
+        }
+        ToolStripMenuItem none = new ToolStripMenuItem("No course", null, delegate { if (deadline) painter.DlCourse = ""; else painter.RevCourse = ""; Redraw(); });
+        none.Checked = cur.Length == 0;
+        subjectMenu.Items.Add(none);
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
+    // "19.12", "19.12.2026", "19.12 17:00" or "2026-12-19": "yyyy-MM-dd" or "yyyy-MM-ddTHH:mm:00" (null if not a date).
+    public static string ParseDue(string s, DateTime today)
+    {
+        s = (s ?? "").Trim();
+        if (s.StartsWith("Due ", StringComparison.OrdinalIgnoreCase)) s = s.Substring(4).Trim();
+        string time = null;
+        int sp = s.LastIndexOf(' ');
+        if (sp > 0)
+        {
+            DateTime t;
+            if (DateTime.TryParseExact(s.Substring(sp + 1), new string[] { "H:mm", "HH:mm", "H.mm", "HH.mm" }, Inv, DateTimeStyles.None, out t)) { time = t.ToString("HH:mm", Inv); s = s.Substring(0, sp).Trim(); }
+        }
+        string day = DashPainter.ParseExamDate(s, today);
+        if (day == null) return null;
+        return time == null ? day : day + "T" + time + ":00";
+    }
+
+    void TryAddDeadline()
+    {
+        DateTime today = painter.St == null ? DateTime.Today : painter.St.DayStart.Date;
+        string title = dlTitleBox.Text.Trim().Replace('|', '/');
+        string due = ParseDue(dlDateBox.Text, today);
+        string problem = due == null ? (dlDateBox.Text.Trim().Length == 0 ? "Type the due date, like 19.12" : "Not a date - try 19.12 or 19.12 17:00")
+                                     : DashPainter.ExamDateProblem(due.Substring(0, 10), today);
+        if (title.Length == 0) { painter.DlHint = "Type what is due first"; dlTitleBox.Focus(); }
+        else if (problem != null) { painter.DlHint = problem; dlDateBox.Focus(); dlDateBox.SelectAll(); }
+        else
+        {
+            painter.DlHint = null;
+            dlTitleBox.Text = ""; dlDateBox.Text = "";
+            Defocus();
+            Ui.Raise("dladd", painter.NewDeadlineCourse + "|" + title + "|" + due);
+        }
+        Redraw();
+    }
+
+    void TryAddReview()
+    {
+        string topic = revTopicBox.Text.Trim().Replace('|', '/');
+        if (topic.Length == 0) { painter.RevHint = "Type the topic first"; revTopicBox.Focus(); }
+        else
+        {
+            painter.RevHint = null;
+            revTopicBox.Text = "";
+            Defocus();
+            Ui.Raise("revadd", painter.NewReviewCourse + "|" + topic);
+        }
+        Redraw();
+    }
+
+    void ToggleSemesterEdit()
+    {
+        painter.SemEdit = !painter.SemEdit;
+        painter.SemHint = null;
+        if (painter.SemEdit && painter.St != null)
+        {
+            semNameBox.Text = painter.St.SemesterName ?? "";
+            semStartBox.Text = painter.St.SemesterStart.ToString("dd.MM.yyyy", Inv);
+            semEndBox.Text = painter.St.SemesterEnd.ToString("dd.MM.yyyy", Inv);
+            Redraw();
+            Update();            // paints now, which places and shows the boxes
+            if (semNameBox.Visible) { semNameBox.Focus(); semNameBox.SelectAll(); }
+            return;
+        }
+        Defocus();
+        Redraw();
+    }
+
+    // The semester's start and end: "15.09.2026" or "15.09" (the year that puts it nearest to today).
+    public static string SemesterProblem(string startText, string endText, DateTime today, out DateTime start, out DateTime end)
+    {
+        start = end = DateTime.MinValue;
+        if (!ParseNearDate(startText, today, out start)) return "The start is not a date - try 15.09.2026";
+        if (!ParseNearDate(endText, start.AddDays(120), out end)) return "The end is not a date - try 31.01.2027";
+        if (end <= start) return "The end must be after the start";
+        if ((end - start).TotalDays > 366) return "That is more than a year - check the years";
+        return null;
+    }
+
+    static bool ParseNearDate(string s, DateTime near, out DateTime d)
+    {
+        s = (s ?? "").Trim().TrimEnd('.');
+        foreach (string pre in new string[] { "Starts ", "Ends " }) if (s.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) s = s.Substring(pre.Length).Trim();
+        string[] full = { "yyyy-MM-dd", "yyyy-M-d", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "d/M/yyyy" };
+        if (DateTime.TryParseExact(s, full, Inv, DateTimeStyles.None, out d)) return true;
+        string[] noYear = { "dd.MM", "d.M", "dd/MM", "d/M" };
+        if (!DateTime.TryParseExact(s, noYear, Inv, DateTimeStyles.None, out d)) return false;
+        DateTime best = DateTime.MinValue;
+        for (int y = near.Year - 1; y <= near.Year + 1; y++)
+        {
+            DateTime c;
+            try { c = new DateTime(y, d.Month, d.Day); } catch (ArgumentOutOfRangeException) { continue; }
+            if (best == DateTime.MinValue || Math.Abs((c - near).TotalDays) < Math.Abs((best - near).TotalDays)) best = c;
+        }
+        d = best;
+        return best != DateTime.MinValue;
+    }
+
+    void TrySaveSemester()
+    {
+        if (painter.St == null) return;
+        DateTime s, e;
+        string problem = SemesterProblem(semStartBox.Text, semEndBox.Text, painter.St.DayStart.Date, out s, out e);
+        if (problem != null) { painter.SemHint = problem; Redraw(); return; }
+        string name = semNameBox.Text.Trim().Replace('|', '/');
+        painter.SemHint = null;
+        painter.SemEdit = false;
+        Defocus();
+        Ui.Raise("setsemester", name + "|" + s.ToString("yyyy-MM-dd", Inv) + "|" + e.ToString("yyyy-MM-dd", Inv));
+        Redraw();
+    }
+
+    // A calendar file you downloaded (no internet): the app reads it and says what it added.
+    void ImportIcs()
+    {
+        using (OpenFileDialog dlg = new OpenFileDialog())
+        {
+            dlg.Title = "Import a calendar (.ics)";
+            dlg.Filter = "Calendar files (*.ics, *.zip)|*.ics;*.zip|All files (*.*)|*.*";
+            dlg.CheckFileExists = true;
+            dlg.Multiselect = false;
+            try { dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads"; } catch { }
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            Ui.Raise("icsimport", dlg.FileName);
+        }
+        Redraw();
+    }
+
+    void ShowDeadlineMenu(Rectangle at, string id)
+    {
+        DeadlineInfo d = null;
+        foreach (DeadlineInfo x in painter.St.Deadlines) if (x.Id == id) d = x;
+        if (d == null) return;
+        ClearMenu(subjectMenu);
+        ToolStripMenuItem head = new ToolStripMenuItem((d.Course.Length > 0 ? d.Course + ": " : "") + d.Title + ", due " + d.Due.ToString(d.HasTime ? "ddd d MMM HH:mm" : "ddd d MMM", Inv));
+        head.Enabled = false;
+        subjectMenu.Items.Add(head);
+        subjectMenu.Items.Add(new ToolStripSeparator());
+        string arg = d.Id + "|" + (d.IsDone ? "0" : "1");
+        subjectMenu.Items.Add(d.IsDone ? "Not done after all" : "Done", null, delegate { Ui.Raise("dldone", arg); });
+        subjectMenu.Items.Add("Remove", null, delegate { Ui.Raise("dlremove", id); });
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
+    void ShowReviewMenu(Rectangle at, string id)
+    {
+        ReviewInfo r = null;
+        foreach (ReviewInfo x in painter.St.Reviews) if (x.Id == id) r = x;
+        if (r == null) return;
+        ClearMenu(subjectMenu);
+        ToolStripMenuItem head = new ToolStripMenuItem((r.Course.Length > 0 ? r.Course + ": " : "") + r.Topic);
+        head.Enabled = false;
+        subjectMenu.Items.Add(head);
+        subjectMenu.Items.Add(new ToolStripSeparator());
+        int i = r.NextIndex;
+        if (i >= 0) subjectMenu.Items.Add("Reviewed (day " + r.Days[i].ToString(Inv) + ")", null, delegate { Ui.Raise("revdone", id); });
+        bool any = false;
+        foreach (bool b in r.Done) if (b) any = true;
+        if (any) subjectMenu.Items.Add("Take the last review back", null, delegate { Ui.Raise("revdone", id + "|-1"); });
+        subjectMenu.Items.Add("Remove the topic", null, delegate { Ui.Raise("revremove", id); });
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
+    void ShowArchiveMenu(Rectangle at)
+    {
+        ClearMenu(subjectMenu);
+        DashState st = painter.St;
+        ToolStripMenuItem head = new ToolStripMenuItem("Archive a course (its time stays in the history)");
+        head.Enabled = false;
+        subjectMenu.Items.Add(head);
+        subjectMenu.Items.Add(new ToolStripSeparator());
+        string[] subs = st.Subjects ?? new string[0];
+        foreach (string s in subs)
+        {
+            string name = s;
+            subjectMenu.Items.Add(name, null, delegate { Ui.Raise("archive", name); });
+        }
+        if (subs.Length == 0) { ToolStripMenuItem none = new ToolStripMenuItem("No courses in your list"); none.Enabled = false; subjectMenu.Items.Add(none); }
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
+    void ShowUnarchiveMenu(Rectangle at, string name)
+    {
+        ClearMenu(subjectMenu);
+        DashState st = painter.St;
+        int i = Array.IndexOf(st.ArchivedCourses, name);
+        string term = i >= 0 && i < st.ArchivedTerms.Length ? st.ArchivedTerms[i] : "";
+        ToolStripMenuItem head = new ToolStripMenuItem(name + (term.Length > 0 ? " (archived, " + term + ")" : " (archived)"));
+        head.Enabled = false;
+        subjectMenu.Items.Add(head);
+        subjectMenu.Items.Add(new ToolStripSeparator());
+        bool full = st.Subjects != null && st.Subjects.Length >= 8;
+        ToolStripMenuItem back = new ToolStripMenuItem(full ? "Bring it back (your list is full: 8 courses)" : "Bring it back to your courses", null, delegate { Ui.Raise("unarchive", name); });
+        back.Enabled = !full;
+        subjectMenu.Items.Add(back);
+        subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
+    }
+
     // Plus: a timed mock exam for a course (the current one if none is given).
     void ShowPracticeMenu(Rectangle at, string course)
     {
@@ -609,6 +843,12 @@ public class Dashboard : Form
         Place(blockGoalBox, painter.BlockGoalBox);
         Place(blockCountBox, painter.BlockCountBox);
         Place(blockNoteBox, painter.BlockNoteBox);
+        Place(dlTitleBox, painter.DlTitleBox);
+        Place(dlDateBox, painter.DlDateBox);
+        Place(revTopicBox, painter.RevTopicBox);
+        Place(semNameBox, painter.SemNameBox);
+        Place(semStartBox, painter.SemStartBox);
+        Place(semEndBox, painter.SemEndBox);
     }
 
     void Place(TextBox tb, RectangleF box)
@@ -679,6 +919,9 @@ public class Dashboard : Form
                     }
                     else if (s.Length > 0) Ui.Raise("subjectadd", s);
                 }
+                else if (tb == dlTitleBox || tb == dlDateBox) TryAddDeadline();
+                else if (tb == revTopicBox) TryAddReview();
+                else if (tb == semNameBox || tb == semStartBox || tb == semEndBox) TrySaveSemester();
                 else TryAddExam();
             }
             else if (e.KeyCode == Keys.Escape)
@@ -693,6 +936,7 @@ public class Dashboard : Form
                 }
                 else tb.Text = "";
                 if (tb == subjectBox) EndRename();
+                if (tb == semNameBox || tb == semStartBox || tb == semEndBox) { painter.SemEdit = false; painter.SemHint = null; Redraw(); }
                 Defocus();
             }
             return;
@@ -714,7 +958,7 @@ public class Dashboard : Form
         }
         if (e.KeyCode != Keys.Escape) return;
         if (painter.SettingsView) { painter.SettingsView = false; painter.ExamHint = null; Redraw(); }
-        else if (painter.CoursesView || painter.PlanView || painter.BlocksView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; Redraw(); }
+        else if (painter.CoursesView || painter.PlanView || painter.BlocksView || painter.SemesterView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; painter.SemesterView = false; Redraw(); }
         else Close();
     }
 
@@ -722,7 +966,8 @@ public class Dashboard : Form
     {
         Palette p = Theme.Current;
         BackColor = p.Back;
-        foreach (TextBox tb in new TextBox[] { noteBox, subjectBox, examNameBox, examDateBox, blockGoalBox, blockCountBox, blockNoteBox })
+        foreach (TextBox tb in new TextBox[] { noteBox, subjectBox, examNameBox, examDateBox, blockGoalBox, blockCountBox, blockNoteBox,
+                                               dlTitleBox, dlDateBox, revTopicBox, semNameBox, semStartBox, semEndBox })
         {
             if (tb == null) continue;
             if (tb.BackColor != p.Surface2) tb.BackColor = p.Surface2;
@@ -850,6 +1095,12 @@ public class Dashboard : Form
             case "blockgoal": return blockGoalBox;
             case "blockcount": return blockCountBox;
             case "blocknote": return blockNoteBox;
+            case "dltitle": return dlTitleBox;
+            case "dldate": return dlDateBox;
+            case "revtopic": return revTopicBox;
+            case "semname": return semNameBox;
+            case "semstart": return semStartBox;
+            case "semend": return semEndBox;
             default: return null;
         }
     }
@@ -877,7 +1128,7 @@ public class Dashboard : Form
         none.Checked = string.IsNullOrEmpty(st.Subject);
         subjectMenu.Items.Add(none);
         subjectMenu.Items.Add(new ToolStripSeparator());
-        subjectMenu.Items.Add(App.Plus ? "Edit courses..." : "Edit subjects...", null, delegate { painter.SettingsView = true; painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; painter.HoverId = null; Redraw(); });
+        subjectMenu.Items.Add(App.Plus ? "Edit courses..." : "Edit subjects...", null, delegate { painter.SettingsView = true; painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; painter.SemesterView = false; painter.HoverId = null; Redraw(); });
         subjectMenu.Show(this, new Point(at.Left, at.Bottom + 2));
     }
 
@@ -893,7 +1144,7 @@ public class Dashboard : Form
                 Defocus();
                 EndRename();
                 painter.SettingsView = !painter.SettingsView; painter.HoverId = null; painter.ExamHint = null;
-                if (painter.SettingsView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; }
+                if (painter.SettingsView) { painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = false; painter.SemesterView = false; }
                 Redraw();
                 return;
             case "ui:view":
@@ -903,6 +1154,7 @@ public class Dashboard : Form
                 painter.CoursesView = h.Arg == "courses";
                 painter.PlanView = h.Arg == "plan";
                 painter.BlocksView = h.Arg == "blocks";
+                painter.SemesterView = h.Arg == "semester";
                 if (painter.CoursesView) painter.CourseMonth = painter.CourseDay = DateTime.MinValue;   // opens on today
                 if (painter.BlocksView) { painter.BlockDay = DateTime.MinValue; painter.BlockSel = ""; SyncTexts(); }
                 Redraw();
@@ -920,17 +1172,28 @@ public class Dashboard : Form
                 return;
             case "ui:blockgoal":
                 EndRename();
-                painter.SettingsView = false; painter.CoursesView = false; painter.PlanView = false; painter.BlocksView = true;
+                painter.SettingsView = false; painter.CoursesView = false; painter.PlanView = false; painter.SemesterView = false; painter.BlocksView = true;
                 painter.BlockDay = DateTime.MinValue; painter.BlockSel = ""; painter.HoverId = null;
                 SyncTexts();
                 Redraw();
                 if (h.Arg == "goal") FocusBlockGoal();
                 return;
             case "ui:practicemenu": ShowPracticeMenu(h.Rect, ""); return;
+            case "ui:dlcourse": ShowCoursePick(h.Rect, true); return;
+            case "ui:revcourse": ShowCoursePick(h.Rect, false); return;
+            case "ui:dladd": TryAddDeadline(); return;
+            case "ui:revadd": TryAddReview(); return;
+            case "ui:dlmenu": ShowDeadlineMenu(h.Rect, h.Arg); return;
+            case "ui:revmenu": ShowReviewMenu(h.Rect, h.Arg); return;
+            case "ui:semedit": ToggleSemesterEdit(); return;
+            case "ui:semsave": TrySaveSemester(); return;
+            case "ui:icsimport": ImportIcs(); return;
+            case "ui:archivemenu": ShowArchiveMenu(h.Rect); return;
+            case "ui:unarchive": ShowUnarchiveMenu(h.Rect, h.Arg); return;
             case "ui:courses":
                 Defocus();
                 EndRename();
-                painter.CoursesView = !painter.CoursesView; painter.SettingsView = false; painter.PlanView = false; painter.HoverId = null;
+                painter.CoursesView = !painter.CoursesView; painter.SettingsView = false; painter.PlanView = false; painter.SemesterView = false; painter.HoverId = null;
                 if (painter.CoursesView) painter.CourseMonth = painter.CourseDay = DateTime.MinValue;   // opens on today
                 Redraw();
                 return;
