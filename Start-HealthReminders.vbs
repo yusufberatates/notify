@@ -1,4 +1,4 @@
-' Starts Health Reminders without a console window.
+' Starts Study Tracker without a console window.
 ' "Start-HealthReminders.vbs /restart" closes a running copy first (it saves where it was), for example after an update.
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
